@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
+  import gsap from 'gsap';
   import Lenis from 'lenis';
   import type { ComponentChip, ComponentMeta, KanjiDetail, KanjiIndexItem } from '@/lib/types';
-  import { loadKanjiDetail, getCachedKanjiDetail } from '@/lib/dataClient';
   import {
     JLPT_COLORS,
     cleanReadings,
@@ -11,8 +11,9 @@
     kanjiHref,
     readingLabel,
     readingList,
-    toneName,
   } from '@/lib/format';
+  import NeighborGrid from './NeighborGrid.svelte';
+  import { componentStrokePaths } from '@/lib/componentStrokes';
   import StrokePlayer from './StrokePlayer.svelte';
 
   interface Props {
@@ -23,6 +24,11 @@
     backChar: string | null;
     keepPartId: string | null;
     chosenWordIdx: number | null;
+    metaPending: boolean;
+    loading: boolean;
+    deferred: boolean;
+    opening?: boolean;
+    closing?: boolean;
     onClose: () => void;
     onBack: () => void;
     onPick: (char: string, keepPartId?: string | null, wordIdx?: number | null) => void;
@@ -37,19 +43,28 @@
     backChar,
     keepPartId,
     chosenWordIdx,
+    metaPending,
+    loading,
+    deferred,
+    opening = false,
+    closing = false,
     onClose,
     onBack,
     onPick,
     onFeedback,
   }: Props = $props();
 
+  const chipBoxCache = new Map<string, { vb: string; sw: number }>();
+
   let partIdx = $state(0);
   let hoverChip: ComponentChip | null = $state(null);
   let wordStart = $state(0);
   let relPanelEl: HTMLDivElement | undefined = $state();
-  let neighborDetails = $state<Record<string, KanjiDetail>>({});
+  let chipsEl: HTMLDivElement | undefined = $state();
   let panelLenis: Lenis | null = null;
-  let rafId = 0;
+  let tickerAttached = false;
+  let speakingKey = $state<string | null>(null);
+  let speakTimer = 0;
 
   const chips = $derived(detail?.chips ?? []);
 
@@ -102,65 +117,151 @@
       .sort((a, b) => b.l - a.l || (a.r || 9999) - (b.r || 9999));
   });
 
-  // Load SVG details lazily for visible neighbors
+  // Compute tight bounding-box viewBox on component chip SVGs (exact v43 formula)
   $effect(() => {
-    const list = neighborList;
-    if (!list.length) return;
-    const initial = list.slice(0, 30);
-    for (const item of initial) {
-      const cached = getCachedKanjiDetail(item.k);
-      if (cached) {
-        if (!neighborDetails[item.k]) neighborDetails[item.k] = cached;
-      } else {
-        loadKanjiDetail(item.k).then((d) => {
-          if (d) neighborDetails = { ...neighborDetails, [item.k]: d };
-        }).catch(() => {});
-      }
-    }
+    const k = kanji.k;
+    const det = detail;
+    const container = chipsEl;
+    if (!det || !container) return;
+    let cancelled = false;
+    tick().then(() => {
+      if (cancelled || !container.isConnected) return;
+      container.querySelectorAll<SVGSVGElement>('.chip-btn svg').forEach((svg, idx) => {
+        const cacheKey = `${k}:${idx}`;
+        let cached = chipBoxCache.get(cacheKey);
+        if (!cached) {
+          const paths = [...svg.querySelectorAll<SVGPathElement>('path')];
+          const fullOnly = paths.length > 0 && paths.every((p) => Number(p.dataset.start) === 0 && Number(p.dataset.end) === 1);
+          let left = Infinity;
+          let top = Infinity;
+          let right = -Infinity;
+          let bottom = -Infinity;
+          if (fullOnly) {
+            try {
+              const g = svg.querySelector('g');
+              const box = g?.getBBox();
+              if (box && (box.width > 0 || box.height > 0)) {
+                left = box.x;
+                top = box.y;
+                right = box.x + box.width;
+                bottom = box.y + box.height;
+              }
+            } catch {}
+          }
+          if (!Number.isFinite(left)) {
+            for (const path of paths) {
+              try {
+                const len = path.getTotalLength();
+                const start = Number(path.dataset.start ?? 0);
+                const end = Number(path.dataset.end ?? 1);
+                for (let j = 0; j <= 12; j++) {
+                  const pt = path.getPointAtLength(len * (start + ((end - start) * j) / 12));
+                  left = Math.min(left, pt.x);
+                  right = Math.max(right, pt.x);
+                  top = Math.min(top, pt.y);
+                  bottom = Math.max(bottom, pt.y);
+                }
+              } catch {}
+            }
+          }
+          if (!Number.isFinite(left)) {
+            cached = { vb: '0 0 109 109', sw: 8 };
+          } else {
+            const edge = Math.max(right - left, bottom - top, 1);
+            cached = {
+              vb: [
+                (left + right) / 2 - edge * 0.62,
+                (top + bottom) / 2 - edge * 0.62,
+                edge * 1.24,
+                edge * 1.24,
+              ].join(' '),
+              sw: edge * 0.085,
+            };
+          }
+          chipBoxCache.set(cacheKey, cached);
+        }
+        svg.setAttribute('viewBox', cached.vb);
+        svg.setAttribute('stroke-width', String(cached.sw));
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
   });
 
+  function lenisTick(time: number) {
+    panelLenis?.raf(time * 1000);
+  }
+
   function destroyLenis() {
-    if (rafId) {
-      cancelAnimationFrame(rafId);
-      rafId = 0;
+    if (tickerAttached) {
+      gsap.ticker.remove(lenisTick);
+      tickerAttached = false;
     }
     if (panelLenis) {
-      panelLenis.destroy();
+      try {
+        panelLenis.destroy();
+      } catch {}
       panelLenis = null;
     }
   }
 
+  // Defer Lenis initialization until drawer opening transition settles (exact v43)
   $effect(() => {
     const el = relPanelEl;
+    const isOpening = opening;
+    const isClosing = closing;
+    void activeChip?.id;
+    void neighborList.length;
     destroyLenis();
-    if (!el || !el.firstElementChild) return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    if (isOpening || isClosing || !el || !el.firstElementChild || !neighborList.length) return;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     panelLenis = new Lenis({
       wrapper: el,
       content: el.firstElementChild as HTMLElement,
       smoothWheel: true,
-      lerp: 0.14,
+      lerp: 0.16,
     });
-    const loop = (time: number) => {
-      panelLenis?.raf(time);
-      rafId = requestAnimationFrame(loop);
-    };
-    rafId = requestAnimationFrame(loop);
+    gsap.ticker.add(lenisTick);
+    tickerAttached = true;
     return () => destroyLenis();
   });
 
-  onDestroy(() => destroyLenis());
+  onDestroy(() => {
+    window.clearTimeout(speakTimer);
+    destroyLenis();
+  });
 
-  function speakJa(text: string) {
+  function speakJa(text: string, key: string) {
+    if (!text) return;
+    window.clearTimeout(speakTimer);
+    speakingKey = key;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+      speakTimer = window.setTimeout(() => {
+        if (speakingKey === key) speakingKey = null;
+      }, 500);
+      return;
+    }
     try {
-      if (!('speechSynthesis' in window)) return;
       window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
+      const u = new SpeechSynthesisUtterance(text.replace(/[.-]/g, ''));
       u.lang = 'ja-JP';
       u.rate = 0.92;
+      const voices = window.speechSynthesis.getVoices?.() || [];
+      const jaVoice = voices.find((v) => v.lang?.toLowerCase().startsWith('ja'));
+      if (jaVoice) u.voice = jaVoice;
+      const done = () => {
+        if (speakingKey === key) speakingKey = null;
+        window.clearTimeout(speakTimer);
+      };
+      u.onend = done;
+      u.onerror = done;
+      speakTimer = window.setTimeout(done, 2600);
       window.speechSynthesis.speak(u);
     } catch {
-      // Ignore speech errors on unsupported devices.
+      speakTimer = window.setTimeout(() => {
+        if (speakingKey === key) speakingKey = null;
+      }, 500);
     }
   }
 
@@ -219,15 +320,9 @@
     return tag || '';
   }
 
-  function componentStrokePaths(chip: ComponentChip, paths: string[]) {
-    return [
-      ...chip.ids.map((n) => ({ n, start: 0, end: 1, d: paths[n - 1] })),
-      ...chip.segments.map(([n, start, end]) => ({ n, start, end, d: paths[n - 1] })),
-    ].filter((x) => Boolean(x.d));
-  }
 </script>
 
-<section class="drawer" aria-label={`Chi tiết chữ ${kanji.k}`}>
+<section class="drawer" aria-busy={loading || metaPending} class:revealed={deferred && !!detail} class:opening class:closing aria-label={`Chi tiết chữ ${kanji.k}`}>
   <button type="button" class="drawer-close" onclick={onClose} aria-label="Đóng thông tin" title="Đóng (Esc)">
     <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
       <path d="m18 6-12 12M6 6l12 12" />
@@ -278,8 +373,12 @@
             </p>
           </div>
 
-          {#if chips.length}
-            <div class="chips" aria-label="Thành phần cấu tạo">
+          {#if loading}
+            <div class="chips" aria-hidden="true">
+              {#each Array(3) as _}<span class="chip-btn drawer-placeholder"></span>{/each}
+            </div>
+          {:else if chips.length}
+            <div class="chips" bind:this={chipsEl} aria-label="Thành phần cấu tạo">
               {#each chips as chip, i}
                 <button
                   type="button"
@@ -294,14 +393,18 @@
                   <span class="sr-only">{chip.name}</span>
                   <svg viewBox="0 0 109 109" stroke-width="8" aria-hidden="true">
                     {#if detail}
-                      {#each componentStrokePaths(chip, detail.paths) as seg}
-                        <path
-                          pathLength="1"
-                          d={seg.d}
-                          stroke-dasharray={seg.start || seg.end !== 1 ? `${seg.end - seg.start} 2` : undefined}
-                          stroke-dashoffset={seg.start || seg.end !== 1 ? `${-seg.start}` : undefined}
-                        />
-                      {/each}
+                      <g>
+                        {#each componentStrokePaths(chip, detail.paths) as seg}
+                          <path
+                            pathLength="1"
+                            data-start={seg.start}
+                            data-end={seg.end}
+                            d={seg.d}
+                            stroke-dasharray={seg.start || seg.end !== 1 ? `${seg.end - seg.start} 2` : undefined}
+                            stroke-dashoffset={seg.start || seg.end !== 1 ? `${-seg.start}` : undefined}
+                          />
+                        {/each}
+                      </g>
                     {/if}
                   </svg>
                 </button>
@@ -314,7 +417,14 @@
           {#if cleanReadings(kanji.o).length}
             <div class="reading-line" title="Âm On · Katakana">
               {#each cleanReadings(kanji.o) as r}
-                <button type="button" class="reading-pill on" lang="ja" onclick={() => speakJa(r)} title="Nhấn để nghe phát âm">
+                <button
+                  type="button"
+                  class="reading-pill on"
+                  class:speaking={speakingKey === `on:${r}`}
+                  lang="ja"
+                  onclick={() => speakJa(r, `on:${r}`)}
+                  title="Nhấn để nghe phát âm"
+                >
                   {r}
                 </button>
               {/each}
@@ -323,17 +433,19 @@
           {#if cleanReadings(kanji.u).length}
             <div class="reading-line" title="Âm Kun · Hiragana">
               {#each cleanReadings(kanji.u) as r}
-                <button type="button" class="reading-pill kun" lang="ja" onclick={() => speakJa(r)} title="Nhấn để nghe phát âm">
+                <button
+                  type="button"
+                  class="reading-pill kun"
+                  class:speaking={speakingKey === `kun:${r}`}
+                  lang="ja"
+                  onclick={() => speakJa(r, `kun:${r}`)}
+                  title="Nhấn để nghe phát âm"
+                >
                   {r}
                 </button>
               {/each}
             </div>
           {/if}
-        </div>
-
-        <div class="drawer-util-links">
-          <a class="mini-link" href={kanjiHref(kanji.k)}>Trang chi tiết ↗</a>
-          <button type="button" class="mini-link" onclick={() => onFeedback(kanji)}>Góp ý / Báo lỗi</button>
         </div>
       </div>
     </div>
@@ -341,8 +453,14 @@
     <div class="vocab-block">
       <div class="vocab-head">
         <h3>{namesOnly ? 'Tên riêng' : 'Từ vựng'}</h3>
-        <span aria-live="polite">
-          {#if totalWords > wordLimit}
+        <div class="drawer-util-links">
+          <a class="mini-link" href={kanjiHref(kanji.k)}>Trang chi tiết ↗</a>
+          <button type="button" class="mini-link" onclick={() => onFeedback(kanji)}>Góp ý / Báo lỗi</button>
+        </div>
+        <span class="vocab-count" aria-live="polite">
+          {#if loading}
+            …
+          {:else if totalWords > wordLimit}
             {wordStart + 1}–{Math.min(totalWords, wordStart + wordLimit)} / {totalWords}
           {:else}
             {totalWords}
@@ -371,21 +489,42 @@
       </div>
 
       <div class="words-grid">
-        {#each visibleWords as w}
+        {#if loading}
+          {#each Array(wordLimit) as _}<div class="drawer-placeholder" aria-hidden="true"></div>{/each}
+        {:else if !detail}
+          <button type="button" class="mini-link" onclick={() => onPick(kanji.k, keepPartId, chosenWordIdx)}>Tải lại chi tiết</button>
+        {/if}
+        {#each visibleWords as w, j}
+          {@const wKey = `word:${wordStart + j}:${w.word}`}
+          {@const dotColor = w.kind === 'on' ? '#6ba8ff' : w.kind === 'kun' ? '#4fd1b5' : ''}
           <button
             type="button"
             class="word-card"
             class:chosen={chosenWordIdx !== null && w.idx === chosenWordIdx}
-            title={[w.word, w.reading, w.meaning, toneName(w.kind)].filter(Boolean).join(' · ')}
-            onclick={() => speakJa(w.reading || w.word)}
+            class:speaking={speakingKey === wKey}
+            aria-label={`Nghe phát âm ${[w.word, w.reading, w.meaning].filter(Boolean).join(' · ')}`}
+            onclick={() => speakJa(w.reading || w.word, wKey)}
           >
+            {#if w.reading}
+              <span class="word-tip" aria-hidden="true">
+                {#if dotColor}
+                  <i style={`--tip-dot:${dotColor}`}></i>
+                {/if}
+                {w.reading}
+              </span>
+            {/if}
             <b lang="ja">{w.word}</b>
-            <span class="word-reading" lang="ja">{w.reading}</span>
             <span class="word-gloss">
               {#if badgeText(w.tag)}
                 <em class="usage-badge">{badgeText(w.tag)}</em>
               {/if}
               {w.vi ? '' : 'EN · '}{w.meaning}
+            </span>
+            <span class="word-audio" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M13 4.863c0-1.158-1.367-1.787-2.25-1.036L6.86 7.136a1.5 1.5 0 0 1-.973.357H4.5A2.5 2.5 0 0 0 2 10v4a2.5 2.5 0 0 0 2.5 2.5h1.387c.357 0 .703.128.973.357l3.89 3.309c.883.751 2.25.122 2.25-1.036z" />
+                <path d="M16.5 8.5a5 5 0 0 1 0 7m2.8-9.5a8.5 8.5 0 0 1 0 12" />
+              </svg>
             </span>
           </button>
         {/each}
@@ -396,15 +535,20 @@
   <div class="drawer-right">
     <div class="relation-head">
       {#if backChar}
-        <button type="button" class="back-btn" onclick={onBack} aria-label="Quay lại">← {backChar}</button>
+        <button type="button" class="back-btn" onclick={onBack} aria-label="Quay lại">
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 12H4m0 0 6-6m-6 6 6 6" />
+          </svg>
+          {backChar}
+        </button>
       {/if}
-      {#if activeChip}
+      {#if activeChip && compMeta}
         <strong>
           {activeChip.id === 'extra' ? '' : 'Cùng thành phần'}
           {#if compMeta?.images[activeChip.id]}
             <img class="symbol-img" src={compMeta.images[activeChip.id]} alt={symbolText(activeChip.id)} />
           {:else}
-            <span lang="ja">{symbolText(activeChip.id)}</span>
+            <b lang="ja">{symbolText(activeChip.id)}</b>
           {/if}
         </strong>
         <small>· {neighborList.length} chữ</small>
@@ -412,49 +556,24 @@
     </div>
 
     <div class="rel-panel" bind:this={relPanelEl}>
-      {#if activeChip?.id === 'extra'}
+      {#if loading || metaPending}
+        <div class="results-grid" aria-hidden="true">
+          {#each Array(14) as _}<div class="drawer-placeholder"></div>{/each}
+        </div>
+      {:else if !detail || !compMeta}
+        <p style="color:var(--muted);font-size:13px">Chưa có dữ liệu liên quan.</p>
+      {:else if activeChip?.id === 'extra'}
         <p style="color:var(--muted);font-size:13px">Các nét này nằm ngoài nhóm thành phần WaniKani.</p>
       {:else if !neighborList.length}
         <p style="color:var(--muted);font-size:13px">Chưa tìm thấy chữ khác trong nhóm này.</p>
       {:else}
-        <div class="results-grid">
-          {#each neighborList as nb}
-            {@const nbDetail = neighborDetails[nb.k]}
-            {@const nbChip = activeChip ? nbDetail?.chips.find((c) => c.id === activeChip.id) : null}
-            <button
-              type="button"
-              class="rel-card"
-              style={`--jlpt:${JLPT_COLORS[nb.l]}`}
-              title={`${nb.k} · ${readingLabel(nb)} · N${nb.l}`}
-              onclick={() => onPick(nb.k, activeChip?.id ?? null, null)}
-            >
-              {#if nbDetail}
-                <svg viewBox="0 0 109 109" fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <g stroke="#6c7f8c">
-                    {#each nbDetail.paths as d}
-                      <path {d} />
-                    {/each}
-                  </g>
-                  {#if nbChip}
-                    <g stroke="#116ca9">
-                      {#each componentStrokePaths(nbChip, nbDetail.paths) as seg}
-                        <path
-                          pathLength="1"
-                          d={seg.d}
-                          stroke-dasharray={seg.start || seg.end !== 1 ? `${seg.end - seg.start} 2` : undefined}
-                          stroke-dashoffset={seg.start || seg.end !== 1 ? `${-seg.start}` : undefined}
-                        />
-                      {/each}
-                    </g>
-                  {/if}
-                </svg>
-              {:else}
-                <span style="font-family:var(--jp);font-size:26px;font-weight:700;line-height:40px">{nb.k}</span>
-              {/if}
-              <span>{nb.h || `N${nb.l}`}</span>
-            </button>
-          {/each}
-        </div>
+        <NeighborGrid
+          items={neighborList}
+          componentId={activeChip?.id}
+          panel={relPanelEl}
+          paused={opening || closing}
+          onPick={char => onPick(char, activeChip?.id ?? null, null)}
+        />
       {/if}
     </div>
   </div>

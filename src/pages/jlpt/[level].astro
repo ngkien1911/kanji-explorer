@@ -27,7 +27,7 @@ const title = `Danh sách ${items.length} Kanji JLPT N${level} | Kanji Explorer`
 const description = `Tổng hợp ${items.length} chữ Kanji JLPT N${level} kèm âm Hán Việt, nghĩa tiếng Việt, cấp WaniKani và thứ tự nét viết (đã hiệu chỉnh lỗi supplementary OpenJLPT).`;
 ---
 
-<BaseLayout {title} {description} canonicalPath={`/jlpt/n${level}`}>
+<BaseLayout jlptLevel={level} {title} {description} canonicalPath={`/jlpt/n${level}`}>
   <header class="seo-header">
     <a class="brand" href="/"><b class="brand-mark">字</b><span>Kanji Explorer</span></a>
     <nav class="seo-nav">

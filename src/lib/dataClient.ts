@@ -27,6 +27,9 @@ export function loadComponentMeta(): Promise<ComponentMeta> {
     compMetaPromise = fetch('/data/components-meta.json').then((r) => {
       if (!r.ok) throw new Error('Không tải được components-meta.json');
       return r.json();
+    }).catch(error => {
+      compMetaPromise = null;
+      throw error;
     });
   }
   return compMetaPromise;
@@ -62,7 +65,8 @@ export async function loadKanjiDetail(char: string): Promise<KanjiDetail | null>
       .then((json: Record<string, KanjiDetail>) => {
         chunkCache.set(bucket, json);
         return json;
-      });
+      })
+      .finally(() => chunkPromises.delete(bucket));
     chunkPromises.set(bucket, p);
   }
   const map = await p;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import gsap from 'gsap';
   import type { ComponentChip } from '@/lib/types';
 
   interface Props {
@@ -24,13 +25,23 @@
   let svgEl: SVGSVGElement | undefined = $state();
   let playing = $state(false);
   let counter = $state('');
-  let animTimers: number[] = [];
+  let strokeTl: gsap.core.Timeline | null = null;
+  let reduceFlashTimer = 0;
 
   function stopAnim() {
-    for (const id of animTimers) window.clearTimeout(id);
-    animTimers = [];
+    window.clearTimeout(reduceFlashTimer);
+    reduceFlashTimer = 0;
+    if (strokeTl) {
+      strokeTl.kill();
+      strokeTl = null;
+    }
     if (svgEl) {
-      svgEl.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+      const hlGroup = svgEl.querySelector<SVGGElement>('.highlight');
+      if (hlGroup) hlGroup.style.opacity = '';
+      svgEl.querySelectorAll<SVGPathElement>('.base path').forEach((p) => {
+        p.style.strokeDasharray = '';
+        p.style.strokeDashoffset = '';
+      });
     }
     playing = false;
     counter = '';
@@ -38,6 +49,7 @@
 
   $effect(() => {
     void char;
+    void highlight?.id;
     stopAnim();
     return () => stopAnim();
   });
@@ -45,37 +57,53 @@
   function playStrokes() {
     if (!svgEl || !paths.length) return;
     stopAnim();
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduce) return;
-
-    playing = true;
-    const basePaths = svgEl.querySelectorAll<SVGPathElement>('.base path');
-    const hlGroup = svgEl.querySelector<SVGGElement>('.highlight');
+    const basePaths = [...svgEl.querySelectorAll<SVGPathElement>('.base path')];
     const total = basePaths.length;
+    if (!total) return;
 
-    basePaths.forEach((p, i) => {
-      p.animate(
-        [
-          { strokeDasharray: '1', strokeDashoffset: '1' },
-          { strokeDasharray: '1', strokeDashoffset: '0' },
-        ],
-        { duration: 310, delay: i * 320, fill: 'backwards' },
-      );
-      const t = window.setTimeout(() => {
-        counter = `${i + 1} / ${total}`;
-      }, i * 320);
-      animTimers.push(t);
+    const reduce = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    if (reduce) {
+      counter = `${total} nét`;
+      reduceFlashTimer = window.setTimeout(() => {
+        counter = '';
+      }, 950);
+      return;
+    }
+
+    const hlGroup = svgEl.querySelector<SVGGElement>('.highlight');
+    playing = true;
+    counter = `Nét 1 / ${total}`;
+    if (hlGroup) gsap.set(hlGroup, { opacity: 0 });
+
+    strokeTl = gsap.timeline({
+      onComplete: () => {
+        if (hlGroup) gsap.to(hlGroup, { opacity: 1, duration: 0.2, clearProps: 'opacity' });
+        basePaths.forEach((p) => {
+          p.style.strokeDasharray = '';
+          p.style.strokeDashoffset = '';
+        });
+        playing = false;
+        counter = '';
+        strokeTl = null;
+      },
     });
 
-    const totalMs = total * 320 + 60;
-    if (hlGroup) {
-      hlGroup.animate([{ opacity: 0 }, { opacity: 0 }], { duration: Math.max(0, totalMs - 80) });
-    }
-    const endTimer = window.setTimeout(() => {
-      playing = false;
-      counter = '';
-    }, totalMs);
-    animTimers.push(endTimer);
+    basePaths.forEach((p, i) => {
+      p.style.strokeDasharray = '1';
+      p.style.strokeDashoffset = '1';
+      strokeTl!.to(
+        p,
+        {
+          strokeDashoffset: 0,
+          duration: 0.28,
+          ease: 'power2.inOut',
+          onStart: () => {
+            counter = `Nét ${i + 1} / ${total}`;
+          },
+        },
+        i * 0.31,
+      );
+    });
   }
 
   function strokeMarks(chip: ComponentChip | null) {
@@ -98,6 +126,9 @@
     stroke-linejoin="round"
     onpointerleave={() => interactive && onStrokeHover?.(null)}
   >
+    {#if interactive}
+      <text class="stroke-fallback" class:hidden={paths.length > 0} x="54.5" y="88" text-anchor="middle" fill="#758692" aria-hidden="true">{char}</text>
+    {/if}
     <g class="base" stroke={highlight ? '#394d5b' : '#758692'}>
       {#each paths as d, idx}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -129,13 +160,12 @@
   </svg>
 
   {#if !compact}
-    {#if counter}
-      <span class="stroke-counter" aria-live="off">{counter}</span>
-    {/if}
+    <span class="stroke-counter" class:show={Boolean(counter)} aria-live="off">{counter}</span>
     <button
       type="button"
       class="play-icon-btn"
       class:playing
+      disabled={!paths.length}
       onclick={playStrokes}
       aria-label="Xem thứ tự nét viết"
       title="Xem thứ tự nét viết"

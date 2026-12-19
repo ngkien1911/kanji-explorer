@@ -1,5 +1,6 @@
 ---
 import '@/styles/app.css';
+import '@/styles/page-transition.css';
 
 interface Props {
   title: string;
@@ -7,6 +8,7 @@ interface Props {
   canonicalPath?: string;
   jsonLd?: Record<string, unknown> | Record<string, unknown>[];
   bodyClass?: string;
+  jlptLevel?: number;
   noindex?: boolean;
 }
 
@@ -16,6 +18,7 @@ const {
   canonicalPath = Astro.url.pathname,
   jsonLd,
   bodyClass = '',
+  jlptLevel,
   noindex = false,
 } = Astro.props;
 
@@ -25,9 +28,34 @@ const ldBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 ---
 
 <!doctype html>
-<html lang="vi">
+<html lang="vi" data-transition-level={jlptLevel}>
   <head>
     <meta charset="utf-8" />
+    <link rel="expect" href="#horizon-transition" blocking="render" media="(prefers-reduced-motion: no-preference)" />
+    <script is:inline>
+      window.addEventListener('pagereveal', ({ viewTransition }) => {
+        if (!viewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        // The static grid receives its initial level through the URL before Svelte mounts.
+        if (location.pathname === '/' && !document.documentElement.dataset.transitionLevel) {
+          const params = new URLSearchParams(location.search);
+          const level = params.get('level') || params.get('kanjiLevel') || '';
+          if (/^N[1-5]$/i.test(level)) document.documentElement.dataset.transitionLevel = level[1];
+        }
+        // Shuffle the timing across the viewport and vary each patch's shape.
+        const columns = innerWidth >= innerHeight ? 4 : 3;
+        const rows = 12 / columns;
+        const cells = Array.from({ length: 12 }, (_, i) => i);
+        const offset = (cell, count) => ((cell + .1 + .8 * Math.random()) / count * 100 - 50).toFixed(2);
+        const radius = count => ((.55 + .35 * Math.random()) * 100 / count).toFixed(2);
+        for (let i = 1; i <= 12; i++) {
+          const [cell] = cells.splice(Math.floor(Math.random() * cells.length), 1);
+          const x = offset(cell % columns, columns);
+          const y = offset(Math.floor(cell / columns), rows);
+          document.documentElement.style.setProperty('--spot-' + i,
+            radius(columns) + 'vw ' + radius(rows) + 'vh at calc(50% + ' + x + 'vw) calc(50% + ' + y + 'vh)');
+        }
+      });
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
@@ -52,6 +80,8 @@ const ldBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
     ))}
   </head>
   <body class={bodyClass}>
+    <!-- Capture the glow even when pagereveal fires during HTML parsing. -->
+    <span id="horizon-transition" aria-hidden="true"></span>
     <slot />
   </body>
 </html>

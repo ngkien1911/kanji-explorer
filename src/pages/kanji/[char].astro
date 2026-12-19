@@ -1,5 +1,9 @@
 ---
+import fs from 'node:fs';
+import path from 'node:path';
 import BaseLayout from '@/layouts/BaseLayout.astro';
+import NeighborGrid from '@/components/NeighborGrid.svelte';
+import HorizonBackground from '@/components/HorizonBackground.svelte';
 import StrokePlayer from '@/components/StrokePlayer.svelte';
 import FeedbackModal from '@/components/FeedbackModal.svelte';
 import { getSsgData } from '@/lib/ssg';
@@ -11,7 +15,7 @@ import {
   readingLabel,
   readingList,
 } from '@/lib/format';
-import type { SsgKanji } from '@/lib/types';
+import type { ComponentMeta, SsgKanji } from '@/lib/types';
 
 export function getStaticPaths() {
   const data = getSsgData();
@@ -28,6 +32,32 @@ interface Props {
 const { item } = Astro.props;
 const all = getSsgData();
 const byChar = new Map(all.kanji.map((k) => [k.k, k]));
+const compMetaPath = path.resolve(process.cwd(), 'public/data/components-meta.json');
+const compMeta = JSON.parse(fs.readFileSync(compMetaPath, 'utf-8')) as ComponentMeta;
+
+const componentGroups = (item.chips || [])
+  .filter((c) => c.id !== 'extra')
+  .map((chip) => {
+    const raw = compMeta.exact[chip.id] || '';
+    const chars = [...raw]
+      .filter((ch) => ch !== item.k && byChar.has(ch))
+      .sort((a, b) => {
+        const ka = byChar.get(a)!;
+        const kb = byChar.get(b)!;
+        return kb.l - ka.l || (ka.r || 9999) - (kb.r || 9999);
+      });
+    const metaLabel = compMeta.labels[chip.id];
+    const displaySymbol = metaLabel ? metaLabel[0] || metaLabel[1] : chip.name;
+    const imgUrl = compMeta.images[chip.id] || null;
+    return {
+      id: chip.id,
+      name: chip.name,
+      title: chip.title,
+      symbol: displaySymbol,
+      imgUrl,
+      chars,
+    };
+  });
 const hv = readingLabel(item);
 const primaryMeaning = item.vi[0] ?? item.en[0] ?? '';
 const title = `${item.k} (${hv}) — Nghĩa, Âm đọc, Cách viết | Kanji Explorer`;
@@ -56,7 +86,8 @@ const jsonLd = [
 ];
 ---
 
-<BaseLayout {title} {description} canonicalPath={pagePath} {jsonLd}>
+<BaseLayout bodyClass="kanji-page theme-horizon" jlptLevel={item.l} {title} {description} canonicalPath={pagePath} {jsonLd}>
+  <HorizonBackground client:load level={item.l} usePreferences />
   <header class="seo-header">
     <a class="brand" href="/">
       <b class="brand-mark">字</b>
@@ -82,21 +113,31 @@ const jsonLd = [
     <section class="seo-card seo-hero">
       <StrokePlayer client:visible char={item.k} paths={item.paths} />
 
-      <div>
-        <div class="seo-badges">
-          <a class="seo-badge" href={`/jlpt/n${item.l}`}>
-            <i style={`width:8px;height:8px;border-radius:50%;background:${JLPT_COLORS[item.l]}`}></i>
-            JLPT N{item.l}
-          </a>
-          {item.w && (
-            <a class="seo-badge" href={`/wanikani/${Math.floor((item.w - 1) / 10) * 10 + 1}-${Math.floor((item.w - 1) / 10) * 10 + 10}`}>
-              WaniKani {item.w}
+      <div class="seo-hero-body">
+        <div class="seo-hero-top">
+          <div class="seo-badges">
+            <a class="seo-badge" href={`/jlpt/n${item.l}`}>
+              <i style={`width:8px;height:8px;border-radius:50%;background:${JLPT_COLORS[item.l]}`}></i>
+              JLPT N{item.l}
             </a>
-          )}
-          {gradeLabel(item.g) && <span class="seo-badge">{gradeLabel(item.g)}</span>}
-          <span class="seo-badge">{item.n} nét</span>
-          <a class="seo-badge" href={`/bo-thu/${item.rn}`}>Bộ {item.rad} (#{item.rn})</a>
-          {item.r && <span class="seo-badge">Phổ biến #{item.r}</span>}
+            {item.w && (
+              <a class="seo-badge" href={`/wanikani/${Math.floor((item.w - 1) / 10) * 10 + 1}-${Math.floor((item.w - 1) / 10) * 10 + 10}`}>
+                WaniKani {item.w}
+              </a>
+            )}
+            {gradeLabel(item.g) && <span class="seo-badge">{gradeLabel(item.g)}</span>}
+            <span class="seo-badge">{item.n} nét</span>
+          </div>
+
+          <div class="seo-hero-actions">
+            <a class="primary-btn seo-action-btn" href={`/?kanji=${encodeURIComponent(item.k)}&kanjiLevel=N${item.l}`}>Mở trong lưới tra cứu</a>
+            <FeedbackModal
+              client:idle
+              kanjiId={item.id}
+              character={item.k}
+              inlineTriggerLabel="Báo lỗi / Góp ý"
+            />
+          </div>
         </div>
 
         <h1>
@@ -107,7 +148,7 @@ const jsonLd = [
           <p style="margin:0 0 12px;color:var(--muted)">Nghĩa khác: {item.vi.slice(1).join(' · ')}</p>
         )}
 
-        <div class="reading-groups" style="margin:14px 0 18px">
+        <div class="reading-groups" style="margin:14px 0 0">
           {cleanReadings(item.o).length > 0 && (
             <div class="reading-line">
               <strong style="font-size:12px;color:var(--muted);min-width:52px;align-self:center">Âm On</strong>
@@ -121,40 +162,104 @@ const jsonLd = [
             </div>
           )}
         </div>
-
-        <div style="display:flex;gap:10px;flex-wrap:wrap">
-          <a class="primary-btn" href={`/?kanji=${encodeURIComponent(item.k)}`}>Mở trong lưới tra cứu</a>
-          <FeedbackModal
-            client:idle
-            kanjiId={item.id}
-            character={item.k}
-            inlineTriggerLabel="Báo lỗi / Góp ý"
-          />
-        </div>
       </div>
     </section>
 
     {item.words.length > 0 && (
-      <section class="seo-card">
-        <h2 style="margin:0 0 14px;font-size:20px">
-          Từ vựng ví dụ ({item.wordCount} từ trong kho)
-        </h2>
-        <div class="seo-word-list">
-          {item.words.map((w) => (
-            <div class="seo-word-item">
-              <b lang="ja">{w.word}</b>
-              <div style="font-family:var(--jp);font-size:13px;color:var(--teal);margin:2px 0 4px">{w.reading}</div>
-              <div style="font-size:13px;color:#3d505c">
-                {w.tag && <em class="usage-badge">{w.tag}</em>}
-                {w.vi ? '' : 'EN · '}{w.meaning}
+      <section class="seo-card" id="seo-vocab-section">
+        <div class="seo-card-head">
+          <h2 style="margin:0;font-size:20px">
+            Từ vựng ví dụ ({item.wordCount} từ trong kho)
+          </h2>
+          <button
+            type="button"
+            class="secondary-btn seo-toggle-reading"
+            id="toggle-reading-btn"
+            aria-pressed="false"
+          >
+            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+            <span id="toggle-reading-label">Ẩn cách đọc</span>
+          </button>
+        </div>
+        <div class="seo-word-list" id="seo-word-list">
+          {item.words.map((w) => {
+            const dotColor = w.kind === 'on' ? '#6ba8ff' : w.kind === 'kun' ? '#4fd1b5' : '';
+            return (
+              <div class="seo-word-item" tabindex="0">
+                {w.reading && (
+                  <span class="word-tip seo-word-tip" aria-hidden="true">
+                    {dotColor && <i style={`--tip-dot:${dotColor}`}></i>}
+                    {w.reading}
+                  </span>
+                )}
+                <b lang="ja">{w.word}</b>
+                <div class="seo-word-reading" lang="ja">{w.reading}</div>
+                <div class="seo-word-meaning">
+                  {w.tag && <em class="usage-badge">{w.tag}</em>}
+                  {w.vi ? '' : 'EN · '}{w.meaning}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
     )}
 
-    {item.sameRadical.length > 0 && (
+    {componentGroups.length > 0 && (
+      <section class="seo-card" id="seo-components-section">
+        <div class="seo-card-head">
+          <h2 style="margin:0;font-size:20px">
+            Cùng thành phần cấu tạo ({componentGroups.length} thành phần)
+          </h2>
+          <div class="seo-comp-tabs" role="tablist" aria-label="Thành phần cấu tạo">
+            {componentGroups.map((g, idx) => (
+              <button
+                type="button"
+                role="tab"
+                class="seo-comp-tab"
+                aria-selected={idx === 0 ? 'true' : 'false'}
+                data-comp-tab={g.id}
+                title={g.name === g.title ? g.name : `${g.name} · ${g.title}`}
+              >
+                {g.imgUrl ? (
+                  <img class="symbol-img" src={g.imgUrl} alt={g.symbol} />
+                ) : (
+                  <span lang="ja">{g.symbol}</span>
+                )}
+                <small>{g.chars.length}</small>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {componentGroups.map((g, idx) => (
+          <div
+            class="seo-comp-panel"
+            role="tabpanel"
+            data-comp-panel={g.id}
+            hidden={idx !== 0}
+          >
+            {g.chars.length > 0 ? (
+              <NeighborGrid
+                client:visible
+                componentId={g.id}
+                items={g.chars.map(ch => {
+                  const nb = byChar.get(ch)!;
+                  return { k: ch, l: nb.l, h: readingLabel(nb) };
+                })}
+              />
+            ) : (
+              <p style="margin:0;font-size:13.5px;color:var(--muted)">Chưa tìm thấy chữ khác chứa thành phần này.</p>
+            )}
+          </div>
+        ))}
+      </section>
+    )}
+
+    {componentGroups.length === 0 && item.sameRadical.length > 0 && (
       <section class="seo-card">
         <h2 style="margin:0 0 14px;font-size:20px">
           Chữ cùng bộ <span lang="ja">{item.rad}</span> (#{item.rn})
@@ -173,6 +278,42 @@ const jsonLd = [
         </div>
       </section>
     )}
+
+    <script is:inline>
+      (() => {
+        const KEY = 'ke_seo_hide_reading';
+        const btn = document.getElementById('toggle-reading-btn');
+        const label = document.getElementById('toggle-reading-label');
+        const list = document.getElementById('seo-word-list');
+        if (btn && label && list) {
+          const apply = (hidden) => {
+            list.dataset.hideReading = hidden ? 'true' : 'false';
+            btn.setAttribute('aria-pressed', hidden ? 'true' : 'false');
+            label.textContent = hidden ? 'Hiện cách đọc' : 'Ẩn cách đọc';
+          };
+          let hidden = false;
+          try { hidden = localStorage.getItem(KEY) === '1'; } catch {}
+          apply(hidden);
+          btn.addEventListener('click', () => {
+            hidden = !hidden;
+            try { localStorage.setItem(KEY, hidden ? '1' : '0'); } catch {}
+            apply(hidden);
+          });
+        }
+
+        const tabs = [...document.querySelectorAll('[data-comp-tab]')];
+        const panels = [...document.querySelectorAll('[data-comp-panel]')];
+        tabs.forEach((tab) => {
+          tab.addEventListener('click', () => {
+            const id = tab.getAttribute('data-comp-tab');
+            tabs.forEach((t) => t.setAttribute('aria-selected', t === tab ? 'true' : 'false'));
+            panels.forEach((p) => {
+              p.hidden = p.getAttribute('data-comp-panel') !== id;
+            });
+          });
+        });
+      })();
+    </script>
   </main>
 
   <footer class="seo-footer">

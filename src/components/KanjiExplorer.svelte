@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import gsap from 'gsap';
   import type {
     ComponentMeta,
     IndexPayload,
@@ -9,6 +10,7 @@
     ScaleId,
   } from '@/lib/types';
   import {
+    getCachedKanjiDetail,
     loadComponentMeta,
     loadIndex,
     loadKanjiDetail,
@@ -36,6 +38,7 @@
     type SearchField,
     type SearchWordIndex,
   } from '@/lib/search';
+  import HorizonBackground from './HorizonBackground.svelte';
   import KanjiDrawer from './KanjiDrawer.svelte';
   import FeedbackModal from './FeedbackModal.svelte';
 
@@ -70,6 +73,7 @@
   // Popover & settings state
   let activeMenu = $state<'filter' | 'settings' | null>(null);
   let menuLeft = $state(16);
+  let menuTip = $state(180);
   let showBars = $state(true);
   let showHanViet = $state(true);
   let bgTheme = $state<'washi' | 'horizon'>('washi');
@@ -77,7 +81,11 @@
   let horizonJlpt = $state(true);
 
   // Scrubber preview tooltip
-  let previewSeg = $state<{ page: number; label: string; leftPct: number } | null>(null);
+  let previewSeg = $state<{ page: number; label: string; leftPx: number } | null>(null);
+
+  // Coupled drawer animation state
+  let drawerOpening = $state(false);
+  let drawerClosing = $state(false);
 
   // Feedback modal
   let feedbackOpen = $state(false);
@@ -87,9 +95,273 @@
   let searchInputEl: HTMLInputElement | undefined = $state();
   let filterBtnEl: HTMLButtonElement | undefined = $state();
   let settingsBtnEl: HTMLButtonElement | undefined = $state();
-  let domeEl: HTMLDivElement | undefined = $state();
-  let glowEl: HTMLDivElement | undefined = $state();
+  let deckEl: HTMLDivElement | undefined = $state();
+  let winEl: HTMLDivElement | undefined = $state();
+  let gridEl: HTMLDivElement | undefined = $state();
+  let seamEl: HTMLDivElement | undefined = $state();
+  let navEl: HTMLElement | undefined = $state();
+  let trackEl: HTMLDivElement | undefined = $state();
+  let needleEl: HTMLSpanElement | undefined = $state();
+  let pageNumSpanEl: HTMLSpanElement | undefined = $state();
+  let mainEl: HTMLElement | undefined = $state();
   let missTrackTimer = 0;
+
+  // GSAP animation handles (client-only)
+  let introTl: gsap.core.Timeline | null = null;
+  let coupledTl: gsap.core.Timeline | null = null;
+  let pageTl: gsap.core.Timeline | null = null;
+  let outgoingEl: HTMLElement | null = null;
+  let openRaf = 0;
+  let closeTimer = 0;
+  let sheenRaf = 0;
+  let pendingPoint: { x: number; y: number } | null = null;
+  const OPEN_S = 0.3;
+  const CLOSE_S = 0.24;
+
+  function prefersReducedMotion(): boolean {
+    return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  function finishIntroNow() {
+    if (!introTl) return;
+    introTl.progress(1).kill();
+    introTl = null;
+  }
+
+  function runHeroIntro() {
+    if (typeof window === 'undefined' || prefersReducedMotion() || browsingMeaning || !deckEl) return;
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get('kanji')) return;
+    finishIntroNow();
+    const tiles = gridEl ? gridEl.querySelectorAll('.tile') : [];
+    const headerItems = document.querySelectorAll('.app-header > *');
+    const deckHeadItems = document.querySelectorAll('.deck-head > *');
+    introTl = gsap.timeline({
+      defaults: { clearProps: 'transform,opacity' },
+      onComplete: () => { introTl = null; },
+    });
+    if (headerItems.length) {
+      introTl.from(headerItems, { y: -8, opacity: 0, duration: 0.32, stagger: 0.04, ease: 'power3.out' }, 0);
+    }
+    if (deckHeadItems.length) {
+      introTl.from(deckHeadItems, { y: 6, opacity: 0, duration: 0.28, stagger: 0.035, ease: 'power2.out' }, 0.04);
+    }
+    if (winEl) {
+      introTl.from(winEl, { y: 10, opacity: 0, duration: 0.36, ease: 'power3.out' }, 0.06);
+    }
+    if (tiles.length) {
+      introTl.from(
+        tiles,
+        {
+          y: 8,
+          opacity: 0,
+          duration: 0.3,
+          stagger: { amount: 0.18, grid: [3, 14], from: 'start' },
+          ease: 'power3.out',
+        },
+        0.1,
+      );
+    }
+    if (navEl) {
+      introTl.from(navEl, { y: 6, opacity: 0, duration: 0.24, ease: 'power2.out' }, 0.18);
+    }
+  }
+
+  function applySheen() {
+    sheenRaf = 0;
+    if (!pendingPoint || !winEl) return;
+    const rect = winEl.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const xPct = Math.max(0, Math.min(100, ((pendingPoint.x - rect.left) / rect.width) * 100));
+    const yPct = Math.max(0, Math.min(100, ((pendingPoint.y - rect.top) / rect.height) * 100));
+    winEl.style.setProperty('--mx', `${xPct.toFixed(1)}%`);
+    winEl.style.setProperty('--my', `${yPct.toFixed(1)}%`);
+    winEl.style.setProperty('--sheen', '1');
+  }
+
+  function resetSheen() {
+    if (sheenRaf) {
+      cancelAnimationFrame(sheenRaf);
+      sheenRaf = 0;
+    }
+    pendingPoint = null;
+    winEl?.style.setProperty('--sheen', '0');
+  }
+
+  function handleWindowPointerMove(e: PointerEvent) {
+    if (prefersReducedMotion() || e.pointerType === 'touch') return;
+    if (window.matchMedia?.('(pointer: coarse)').matches) return;
+    pendingPoint = { x: e.clientX, y: e.clientY };
+    if (!sheenRaf) sheenRaf = requestAnimationFrame(applySheen);
+  }
+
+  function cancelCoupledMotion() {
+    if (openRaf) {
+      cancelAnimationFrame(openRaf);
+      openRaf = 0;
+    }
+    window.clearTimeout(closeTimer);
+    closeTimer = 0;
+    if (coupledTl) {
+      coupledTl.kill();
+      coupledTl = null;
+    }
+    const drawerEl = mainEl?.querySelector('.drawer') as HTMLElement | null;
+    const targets = [deckEl, drawerEl].filter((x): x is HTMLElement => Boolean(x));
+    if (targets.length) gsap.set(targets, { clearProps: 'transform,opacity' });
+    deckEl?.classList.remove('animating');
+    drawerOpening = false;
+    drawerClosing = false;
+  }
+
+  function cancelPageTurn() {
+    if (pageTl) {
+      pageTl.kill();
+      pageTl = null;
+    }
+    if (outgoingEl) {
+      outgoingEl.remove();
+      outgoingEl = null;
+    }
+    winEl?.querySelectorAll('.outgoing').forEach((el) => el.remove());
+    if (seamEl) seamEl.style.opacity = '0';
+    trackEl?.classList.remove('gliding');
+    if (needleEl) needleEl.style.opacity = '0';
+    const targets: Element[] = [];
+    if (gridEl) {
+      targets.push(gridEl, ...Array.from(gridEl.querySelectorAll('.tile')));
+    }
+    if (pageNumSpanEl) targets.push(pageNumSpanEl);
+    if (seamEl) targets.push(seamEl);
+    if (needleEl) targets.push(needleEl);
+    if (targets.length) gsap.set(targets, { clearProps: 'transform,opacity' });
+  }
+
+  function needleCenterX(): number {
+    if (trackEl?.classList.contains('gliding') && needleEl) {
+      const liveX = Number(gsap.getProperty(needleEl, 'x'));
+      if (Number.isFinite(liveX) && liveX > 0) return liveX;
+    }
+    const cur = trackEl?.querySelector('i.current') as HTMLElement | null;
+    return cur ? cur.offsetLeft + cur.offsetWidth / 2 : 0;
+  }
+
+  async function goToPage(targetPage: number) {
+    finishIntroNow();
+    const maxPage = Math.max(0, Math.ceil(totalMatches / PAGE_SIZE) - 1);
+    const next = Math.max(0, Math.min(maxPage, targetPage));
+    if (next === page || !totalMatches) return;
+
+    const wasGliding = Boolean(trackEl?.classList.contains('gliding'));
+    const oldNeedleX = needleCenterX();
+    cancelPageTurn();
+    const dir = Math.sign(next - page);
+
+    if (prefersReducedMotion() || !winEl || !gridEl) {
+      page = next;
+      return;
+    }
+
+    const cs = getComputedStyle(gridEl);
+    const clone = gridEl.cloneNode(true) as HTMLElement;
+    clone.className = 'outgoing';
+    clone.inert = true;
+    clone.setAttribute('aria-hidden', 'true');
+    clone.style.left = `${gridEl.offsetLeft}px`;
+    clone.style.top = `${gridEl.offsetTop}px`;
+    clone.style.width = `${gridEl.offsetWidth}px`;
+    clone.style.height = `${gridEl.offsetHeight}px`;
+    clone.style.gridTemplateColumns = cs.gridTemplateColumns;
+    clone.style.gridTemplateRows = cs.gridTemplateRows;
+    clone.style.rowGap = cs.rowGap;
+    outgoingEl = clone;
+
+    page = next;
+    await tick();
+
+    if (!gridEl || !winEl) {
+      clone.remove();
+      outgoingEl = null;
+      return;
+    }
+    gridEl.after(clone);
+
+    const winW = winEl.clientWidth || 1000;
+    const gap = 28;
+    const slideDist = winW + gap;
+    const dur = 0.24;
+    const ease = 'power4.out';
+
+    const curSeg = trackEl?.querySelector('i.current') as HTMLElement | null;
+    const newNeedleX = curSeg ? curSeg.offsetLeft + curSeg.offsetWidth / 2 : 0;
+
+    pageTl = gsap.timeline({
+      onComplete: () => {
+        outgoingEl?.remove();
+        outgoingEl = null;
+        if (seamEl) seamEl.style.opacity = '0';
+        trackEl?.classList.remove('gliding');
+        if (needleEl) needleEl.style.opacity = '0';
+        pageTl = null;
+      },
+    });
+
+    pageTl.fromTo(
+      clone,
+      { x: 0, opacity: 1, force3D: true },
+      { x: -dir * slideDist, opacity: 0.45, duration: dur, ease, force3D: true },
+      0,
+    );
+
+    pageTl.fromTo(
+      gridEl,
+      { x: dir * slideDist, opacity: 1, force3D: true },
+      { x: 0, opacity: 1, duration: dur, ease, force3D: true, clearProps: 'transform,opacity' },
+      0,
+    );
+
+    if (seamEl) {
+      const seamStart = dir > 0 ? winW + gap / 2 : -gap / 2;
+      const seamEnd = dir > 0 ? -gap / 2 : winW + gap / 2;
+      pageTl.fromTo(
+        seamEl,
+        { x: seamStart, opacity: 0, force3D: true },
+        {
+          x: seamEnd,
+          keyframes: [
+            { opacity: 0.95, duration: dur * 0.2 },
+            { opacity: 0.95, duration: dur * 0.6 },
+            { opacity: 0, duration: dur * 0.2 },
+          ],
+          duration: dur,
+          ease,
+          force3D: true,
+          clearProps: 'transform,opacity',
+        },
+        0,
+      );
+    }
+
+    if (trackEl && needleEl && oldNeedleX > 0 && newNeedleX > 0 && (wasGliding || Math.abs(newNeedleX - oldNeedleX) > 0.5)) {
+      trackEl.classList.add('gliding');
+      needleEl.style.opacity = '1';
+      pageTl.fromTo(
+        needleEl,
+        { x: oldNeedleX, force3D: true },
+        { x: newNeedleX, duration: dur, ease, force3D: true },
+        0,
+      );
+    }
+
+    if (pageNumSpanEl) {
+      pageTl.fromTo(
+        pageNumSpanEl,
+        { y: dir * 11, opacity: 0.25 },
+        { y: 0, opacity: 1, duration: 0.19, ease: 'power3.out', clearProps: 'transform,opacity' },
+        0.02,
+      );
+    }
+  }
 
   // Derived filtered results
   const allKanji = $derived(indexData?.kanji ?? []);
@@ -163,6 +435,20 @@
   const visibleChars = $derived(searchResult.chars.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE));
   const selectedKanji = $derived(selectedChar ? byChar.get(selectedChar) ?? null : null);
 
+  // Exact v43 compact-set layout derivation (<= 4: 1 row, <= 18: 2 rows, else 3 rows)
+  const gridRows = $derived(totalMatches <= 4 ? 1 : totalMatches <= 18 ? 2 : 3);
+  const gridColumns = $derived(Math.ceil(Math.min(PAGE_SIZE, totalMatches) / gridRows) || 1);
+  const isCompactSet = $derived(totalMatches > 0 && totalMatches <= 18);
+  const isPaged = $derived(totalMatches > PAGE_SIZE);
+  const finalRowOffsetIdx = $derived(
+    totalMatches > 0 && totalMatches <= PAGE_SIZE && totalMatches % gridColumns !== 0
+      ? totalMatches - (totalMatches % gridColumns)
+      : -1,
+  );
+  const finalRowStartCol = $derived(
+    finalRowOffsetIdx >= 0 ? 1 + gridColumns - (totalMatches % gridColumns) : 0,
+  );
+
   const filterActive = $derived(scale !== 'jlpt' || lvl !== 0 || wkFilter !== 0 || gradeFilter !== 0);
 
   const dominantLevel = $derived.by(() => {
@@ -199,11 +485,13 @@
       }
       const stripe = stops.length === 1 ? JLPT_COLORS[chunk[0].l] : `linear-gradient(90deg,${stops.join(',')})`;
       const lvLabel = [...counts.keys()].map((l) => `N${l}`).join(' / ');
+      const start = n * PAGE_SIZE + 1;
+      const end = Math.min(totalMatches, (n + 1) * PAGE_SIZE);
       return {
         page: n,
         weight: Math.max(chunk.length, minWeight),
         stripe,
-        label: `Trang ${n + 1} / ${pages} · ${lvLabel}`,
+        label: `Trang ${n + 1} · ${start}–${end}${lvLabel ? ' · ' + lvLabel : ''}`,
       };
     });
   });
@@ -227,28 +515,11 @@
     document.body.classList.toggle('theme-horizon', bgTheme === 'horizon');
   });
 
-  // Ambient Horizon Glow GPU transform loop
+  // Keep the transition color current when returning to a cached grid.
   $effect(() => {
-    const active = bgTheme === 'horizon' && horizonMotion;
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (!active || reduce) {
-      if (domeEl) domeEl.style.transform = '';
-      if (glowEl) glowEl.style.transform = '';
-      return;
-    }
-    let raf = 0;
-    let last = 0;
-    let elapsed = 0;
-    const tick = (now: number) => {
-      if (last) elapsed += Math.min(0.1, (now - last) / 1000);
-      last = now;
-      const w = Math.sin(elapsed * 0.8);
-      if (domeEl) domeEl.style.transform = `scale(${1 + w * 0.021})`;
-      if (glowEl) glowEl.style.transform = `scale(${1 + w * 0.105})`;
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    if (!indexData) return;
+    const level = selectedKanji?.l || (scale === 'jlpt' ? lvl : 0);
+    document.documentElement.dataset.transitionLevel = String(level);
   });
 
   async function ensureLexLoaded() {
@@ -265,15 +536,79 @@
     }
   }
 
-  async function openKanji(char: string, nextKeepPartId: string | null = null, nextWordIdx: number | null = null) {
+  let metaPending = $state(false);
+  let detailPending = $state(false);
+  let deferredDetail = $state(false);
+  let detailRequest = 0;
+  let warmTimer = 0;
+
+  function cancelWarmup() {
+    window.clearTimeout(warmTimer);
+  }
+
+  function warmMeta() {
+    if (compMeta || metaPending) return;
+    metaPending = true;
+    loadComponentMeta()
+      .then(meta => { compMeta = meta; })
+      .catch(() => {})
+      .finally(() => { metaPending = false; });
+  }
+
+  function warmDetail(event: PointerEvent, char: string) {
+    cancelWarmup();
+    if (event.pointerType === 'touch' || drawerOpening || drawerClosing) return;
+    warmTimer = window.setTimeout(() => {
+      if (drawerOpening || drawerClosing) return;
+      warmMeta();
+      void loadKanjiDetail(char).catch(() => {});
+    }, 80);
+  }
+
+  function selectDetail(char: string) {
+    cancelWarmup();
+    const request = ++detailRequest;
+    selectedDetail = getCachedKanjiDetail(char);
+    deferredDetail = !selectedDetail;
+    detailPending = !selectedDetail;
+    warmMeta();
+    if (!selectedDetail) {
+      loadKanjiDetail(char).catch(() => null).then(detail => {
+        if (request !== detailRequest || selectedChar !== char || drawerClosing) return;
+        selectedDetail = detail;
+        detailPending = false;
+      });
+    }
+  }
+
+  async function openKanji(
+    char: string,
+    nextKeepPartId: string | null = null,
+    nextWordIdx: number | null = null,
+  ) {
     if (!byChar.has(char)) return;
+    finishIntroNow();
+    cancelPageTurn();
+
+    const prevChar = selectedChar;
+    const wasOpen = Boolean(prevChar && !drawerClosing);
+    const animateOpen = !wasOpen && !prefersReducedMotion() && Boolean(deckEl) && !browsingMeaning;
+    const beforeRect = animateOpen ? deckEl!.getBoundingClientRect() : null;
+
+    if (animateOpen) {
+      cancelCoupledMotion();
+      drawerOpening = true;
+    } else if (drawerClosing || drawerOpening) {
+      cancelCoupledMotion();
+    }
+
     if (selectedChar && selectedChar !== char) {
       trail = [...trail, { char: selectedChar, scale, lvl, wkFilter, gradeFilter, page }];
     }
     selectedChar = char;
     keepPartId = nextKeepPartId;
     chosenWordIdx = nextWordIdx;
-    selectedDetail = null;
+    selectDetail(char);
 
     // Reveal selected character page if visible in current match list
     const idx = searchResult.chars.findIndex((d) => d.k === char);
@@ -281,22 +616,125 @@
 
     trackEvent({ event_type: 'kanji_open', kanji_char: char });
 
-    const [detail, meta] = await Promise.all([
-      loadKanjiDetail(char),
-      compMeta ? Promise.resolve(compMeta) : loadComponentMeta(),
-    ]);
-    if (selectedChar === char) {
-      selectedDetail = detail;
+    if (animateOpen && beforeRect && deckEl) {
+      await tick();
+      const drawerEl = mainEl?.querySelector('.drawer') as HTMLElement | null;
+      if (drawerEl && deckEl) {
+        const afterRect = deckEl.getBoundingClientRect();
+        const trayH = drawerEl.getBoundingClientRect().height || 360;
+        const dy = (beforeRect.top + beforeRect.height / 2) - (afterRect.top + afterRect.height / 2);
+        const drawerStartY = Math.min(88, Math.max(44, trayH * 0.18));
+        deckEl.classList.add('animating');
+        if (Math.abs(dy) > 1) gsap.set(deckEl, { y: dy, force3D: true });
+        gsap.set(drawerEl, { y: drawerStartY, opacity: 0.01, force3D: true });
+        openRaf = requestAnimationFrame(() => {
+          openRaf = 0;
+          coupledTl = gsap.timeline({
+            onComplete: () => {
+              coupledTl = null;
+              deckEl?.classList.remove('animating');
+              drawerOpening = false;
+              const targets = [deckEl, drawerEl].filter((x): x is HTMLElement => Boolean(x));
+              if (targets.length) gsap.set(targets, { clearProps: 'transform,opacity' });
+            },
+          });
+          if (Math.abs(dy) > 1 && deckEl) {
+            coupledTl.to(
+              deckEl,
+              { y: 0, duration: OPEN_S, ease: 'power3.out', force3D: true, clearProps: 'transform' },
+              0,
+            );
+          }
+          coupledTl.to(
+            drawerEl,
+            { y: 0, opacity: 1, duration: OPEN_S, ease: 'power3.out', force3D: true, clearProps: 'transform,opacity' },
+            0,
+          );
+        });
+      } else {
+        drawerOpening = false;
+      }
+    } else if (wasOpen && prevChar !== char && !prefersReducedMotion()) {
+      await tick();
+      const fadeTargets = mainEl?.querySelectorAll('.drawer .paper svg, .drawer .read, .drawer .words-grid');
+      if (fadeTargets && fadeTargets.length) {
+        gsap.killTweensOf(fadeTargets);
+        gsap.fromTo(
+          fadeTargets,
+          { opacity: 0.45 },
+          { opacity: 1, duration: 0.18, ease: 'power2.out', clearProps: 'opacity' },
+        );
+      }
     }
-    if (!compMeta && meta) compMeta = meta;
   }
 
-  function closeDrawer() {
-    selectedChar = null;
-    selectedDetail = null;
-    keepPartId = null;
-    chosenWordIdx = null;
-    trail = [];
+  async function closeDrawer() {
+    finishIntroNow();
+    cancelPageTurn();
+    if (!selectedChar) return;
+    const drawerEl = mainEl?.querySelector('.drawer') as HTMLElement | null;
+    if (prefersReducedMotion() || !deckEl || !drawerEl || browsingMeaning) {
+      cancelCoupledMotion();
+      selectedChar = null;
+      selectedDetail = null;
+      keepPartId = null;
+      chosenWordIdx = null;
+      trail = [];
+      return;
+    }
+    cancelCoupledMotion();
+    const beforeRect = deckEl.getBoundingClientRect();
+    drawerClosing = true;
+    await tick();
+    const afterRect = deckEl.getBoundingClientRect();
+    const dy = (beforeRect.top + beforeRect.height / 2) - (afterRect.top + afterRect.height / 2);
+
+    const finishClose = () => {
+      if (!drawerClosing) return;
+      cancelCoupledMotion();
+      selectedChar = null;
+      selectedDetail = null;
+      keepPartId = null;
+      chosenWordIdx = null;
+      trail = [];
+    };
+
+    deckEl.classList.add('animating');
+    if (Math.abs(dy) > 1) gsap.set(deckEl, { y: dy, force3D: true });
+    gsap.set(drawerEl, { y: 0, opacity: 1, force3D: true });
+    openRaf = requestAnimationFrame(() => {
+      openRaf = 0;
+      coupledTl = gsap.timeline({ onComplete: finishClose });
+      if (Math.abs(dy) > 1 && deckEl) {
+        coupledTl.to(
+          deckEl,
+          { y: 0, duration: CLOSE_S, ease: 'power3.out', force3D: true, clearProps: 'transform' },
+          0,
+        );
+      }
+      coupledTl.to(
+        drawerEl,
+        { y: 52, opacity: 0, duration: 0.22, ease: 'power2.out', force3D: true },
+        0,
+      );
+    });
+    closeTimer = window.setTimeout(finishClose, CLOSE_S * 1000 + 140);
+  }
+
+  function applyFilterKeepingDrawer() {
+    finishIntroNow();
+    cancelPageTurn();
+    if (selectedChar) {
+      const permit = (d: KanjiIndexItem) => matchFilters(d, scale, lvl, wkFilter, gradeFilter);
+      const key = query.trim().toLowerCase().normalize('NFC');
+      const list = !key
+        ? [...allKanji].filter(permit).sort((a, b) => sortByScale(a, b, scale))
+        : searchResult.chars;
+      const idx = list.findIndex((d) => d.k === selectedChar);
+      page = idx >= 0 ? Math.floor(idx / PAGE_SIZE) : 0;
+    } else {
+      page = 0;
+    }
   }
 
   function goBack() {
@@ -311,9 +749,7 @@
     selectedChar = prev.char;
     keepPartId = null;
     chosenWordIdx = null;
-    loadKanjiDetail(prev.char).then((d) => {
-      if (selectedChar === prev.char) selectedDetail = d;
-    }).catch(() => {});
+    selectDetail(prev.char);
   }
 
   function switchScale(next: ScaleId) {
@@ -321,17 +757,19 @@
     lvl = 0;
     wkFilter = 0;
     gradeFilter = 0;
-    page = 0;
+    applyFilterKeepingDrawer();
   }
 
   function setQuick(val: number) {
     if (scale === 'wk') wkFilter = wkFilter === val ? 0 : val;
     else if (scale === 'grade') gradeFilter = gradeFilter === val ? 0 : val;
     else lvl = lvl === val ? 0 : val;
-    page = 0;
+    applyFilterKeepingDrawer();
   }
 
   function resetAll() {
+    finishIntroNow();
+    cancelPageTurn();
     scale = 'jlpt';
     lvl = 0;
     wkFilter = 0;
@@ -350,9 +788,11 @@
     const anchor = kind === 'filter' ? filterBtnEl : settingsBtnEl;
     if (anchor) {
       const rect = anchor.getBoundingClientRect();
-      const width = kind === 'filter' ? 548 : 372;
+      const rawWidth = kind === 'filter' ? 548 : 355;
+      const width = Math.min(rawWidth, window.innerWidth - 32);
       const target = kind === 'settings' ? rect.right - width : rect.left + rect.width / 2 - width / 2;
-      menuLeft = Math.max(12, Math.min(target, window.innerWidth - Math.min(width, window.innerWidth - 24) - 12));
+      menuLeft = Math.max(16, Math.min(target, window.innerWidth - width - 16));
+      menuTip = Math.max(20, Math.min(width - 20, rect.left + rect.width / 2 - menuLeft));
     }
   }
 
@@ -391,26 +831,47 @@
       if (localStorage.getItem(JLPT_BG_KEY) === '0') horizonJlpt = false;
     } catch {}
 
-    loadIndex()
-      .then((payload) => {
-        indexData = payload;
+    const sp = new URLSearchParams(window.location.search);
+    const kParam = sp.get('kanji');
+    const sParam = sp.get('scale');
+    const lvParam = sp.get('level');
+
+    const preloadPromise = kParam
+      ? Promise.all([
+          loadIndex(),
+          loadKanjiDetail(kParam).catch(() => null),
+          loadComponentMeta().catch(() => null),
+        ])
+      : Promise.all([loadIndex(), Promise.resolve(null), Promise.resolve(null)]);
+
+    preloadPromise
+      .then(async ([payload, preDetail, preMeta]) => {
         const map = new Map<string, KanjiIndexItem>();
         for (const d of payload.kanji) map.set(d.k, d);
-        byChar = map;
-        kanjiMeanings = buildKanjiMeaningsMap(payload.kanji);
 
-        // Apply URL query parameters
-        const sp = new URLSearchParams(window.location.search);
-        const sParam = sp.get('scale');
         if (sParam === 'jlpt' || sParam === 'wk' || sParam === 'grade') scale = sParam;
-        const lvParam = sp.get('level');
         if (lvParam && /^N[1-5]$/i.test(lvParam)) {
           scale = 'jlpt';
           lvl = Number(lvParam[1]);
         }
-        const kParam = sp.get('kanji');
+
+        // Apply index + preloaded kanji detail together so deep links render in one smooth frame
+        byChar = map;
+        kanjiMeanings = buildKanjiMeaningsMap(payload.kanji);
+        if (preMeta) compMeta = preMeta;
         if (kParam && map.has(kParam)) {
-          openKanji(kParam);
+          const permit = (d: KanjiIndexItem) => matchFilters(d, scale, lvl, wkFilter, gradeFilter);
+          const sorted = [...payload.kanji].filter(permit).sort((a, b) => sortByScale(a, b, scale));
+          const idx = sorted.findIndex((d) => d.k === kParam);
+          if (idx >= 0) page = Math.floor(idx / PAGE_SIZE);
+          selectedChar = kParam;
+          selectedDetail = preDetail;
+          indexData = payload;
+          trackEvent({ event_type: 'kanji_open', kanji_char: kParam });
+        } else {
+          indexData = payload;
+          await tick();
+          runHeroIntro();
         }
 
         trackEvent({ event_type: 'page_view' });
@@ -433,19 +894,32 @@
         searchInputEl?.focus();
       } else if (e.key.toLowerCase() === 'f') {
         toggleFullscreen();
+      } else if (!browsingMeaning && !activeMenu && (e.key === 'PageDown' || e.key === 'PageUp')) {
+        e.preventDefault();
+        goToPage(page + (e.key === 'PageDown' ? 1 : -1));
       }
     };
+    const onBlur = () => resetSheen();
+    const onVis = () => {
+      if (document.hidden) resetSheen();
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      cancelWarmup();
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVis);
+      finishIntroNow();
+      cancelPageTurn();
+      cancelCoupledMotion();
+      resetSheen();
+    };
   });
 </script>
 
-<!-- Optional ambient Horizon Glow layer -->
-<div class="horizon-bg" data-jlpt={dominantLevel} aria-hidden="true">
-  <div class="horizon-dome" bind:this={domeEl}></div>
-  <div class="horizon-glow" bind:this={glowEl}></div>
-  <div class="horizon-grain"></div>
-</div>
+<HorizonBackground level={dominantLevel} motion={bgTheme === 'horizon' && horizonMotion} />
 
 <header class="app-header">
   <a class="brand" href="/">
@@ -466,7 +940,7 @@
         bind:this={searchInputEl}
         type="search"
         bind:value={query}
-        oninput={() => { page = 0; }}
+        oninput={() => { finishIntroNow(); cancelPageTurn(); page = 0; }}
         autocomplete="off"
         spellcheck="false"
         placeholder={mode === 'kanji' ? 'Nhập Kanji, ví dụ 一 国 人…' : 'Nhập nghĩa, Hán Việt…'}
@@ -476,9 +950,10 @@
     </div>
 
     <button
+      id="filter"
       bind:this={filterBtnEl}
       type="button"
-      class="hdr-btn"
+      class="hdr-btn filter-btn"
       class:active={filterActive}
       aria-expanded={activeMenu === 'filter'}
       onclick={() => toggleMenu('filter')}
@@ -522,10 +997,11 @@
   <section
     class="menu-popover"
     class:settings={activeMenu === 'settings'}
-    style={`left:${menuLeft}px`}
+    style={`left:${menuLeft}px;--tip:${menuTip}px`}
     role="dialog"
     aria-label={activeMenu === 'filter' ? 'Bộ lọc' : 'Cài đặt'}
   >
+    <div class="menu-sheet">
     {#if activeMenu === 'filter'}
       <fieldset>
         <legend>Hệ phân cấp</legend>
@@ -547,7 +1023,7 @@
                 type="button"
                 class="choice-btn"
                 class:selected={lvl === n}
-                onclick={() => { lvl = n; page = 0; }}
+                onclick={() => { lvl = n; applyFilterKeepingDrawer(); }}
               >
                 <span>{n ? `N${n}` : 'Tất cả'}</span>
                 {#if n}
@@ -566,7 +1042,7 @@
                 type="button"
                 class="choice-btn"
                 class:selected={wkFilter === val}
-                onclick={() => { wkFilter = val; page = 0; }}
+                onclick={() => { wkFilter = val; applyFilterKeepingDrawer(); }}
               >
                 {label}
               </button>
@@ -582,7 +1058,7 @@
                 type="button"
                 class="choice-btn"
                 class:selected={gradeFilter === val}
-                onclick={() => { gradeFilter = val; page = 0; }}
+                onclick={() => { gradeFilter = val; applyFilterKeepingDrawer(); }}
               >
                 {fullLabel}
               </button>
@@ -635,18 +1111,35 @@
       <div class="keyrow"><span>Đóng ngăn thông tin</span><kbd>Esc</kbd></div>
 
       <details class="credits-details">
-        <summary>Nguồn dữ liệu &amp; giấy phép</summary>
+        <summary>Nguồn dữ liệu &amp; danh mục</summary>
         <p>
           <strong>2.383 chữ · 10.425 từ vựng</strong> đã Việt hóa. Dữ liệu từ OpenJLPT, JMdict/KANJIDIC2 (EDRDG),
           Unihan 17.0, WaniKani API v2 (cấu tạo &amp; cấp 1–60 cho 2.047 chữ), đối chiếu KanaDojo và nét KanjiVG.
           Xem <a href="/credits">trang ghi công đầy đủ</a>.
         </p>
+        <div class="credits-nav">
+          <a href="/jlpt/n5">N5</a>
+          <a href="/jlpt/n4">N4</a>
+          <a href="/jlpt/n3">N3</a>
+          <a href="/jlpt/n2">N2</a>
+          <a href="/jlpt/n1">N1</a>
+          <a href="/wanikani/1-10">WaniKani</a>
+          <a href="/lop/1">Lớp 1–6</a>
+          <a href="/bo-thu">214 Bộ thủ</a>
+        </div>
       </details>
     {/if}
+    </div>
   </section>
 {/if}
 
-<main class="app-main" class:has-drawer={Boolean(selectedKanji)} class:searching={browsingMeaning}>
+<main
+  bind:this={mainEl}
+  class="app-main"
+  class:has-drawer={Boolean(selectedKanji) && !drawerClosing}
+  class:drawer-closing={drawerClosing}
+  class:searching={browsingMeaning}
+>
   {#if loadError}
     <div class="empty-state">
       <p>{loadError}</p>
@@ -673,6 +1166,8 @@
                   class="match"
                   class:chosen={selectedChar === d.k}
                   style={`--level:${JLPT_COLORS[d.l]}`}
+                  onpointerenter={(event) => warmDetail(event, d.k)}
+                  onpointerleave={cancelWarmup}
                   onclick={() => openKanji(d.k)}
                 >
                   <b lang="ja">{d.k}</b>
@@ -713,7 +1208,14 @@
       </div>
     </section>
   {:else}
-    <div class="deck">
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+      bind:this={deckEl}
+      class="deck"
+      class:compact-set={isCompactSet}
+      style={`--columns:${gridColumns};--rows:${gridRows}`}
+      onpointerdowncapture={finishIntroNow}
+    >
       <div class="deck-head">
         {#if scale === 'wk'}
           <div class="quick-pills compact" role="group" aria-label="Lọc nhanh cấp WaniKani">
@@ -740,7 +1242,7 @@
 
         <div class="page-info" aria-live="polite">
           {#if totalMatches}
-            Trang {page + 1} / {totalPages} · {page * PAGE_SIZE + 1}–{Math.min(totalMatches, (page + 1) * PAGE_SIZE)} / {totalMatches.toLocaleString('vi-VN')} chữ
+            Trang <span class="pg-num"><span bind:this={pageNumSpanEl}>{page + 1}</span></span> / {totalPages} · {page * PAGE_SIZE + 1}–{Math.min(totalMatches, (page + 1) * PAGE_SIZE)} / {totalMatches.toLocaleString('vi-VN')} chữ
           {:else}
             0 chữ
           {/if}
@@ -755,14 +1257,20 @@
       {:else}
         <div class="stage">
           {#if totalPages > 1}
-            <button type="button" class="step prev" aria-label="Trang trước" disabled={page === 0} onclick={() => (page = Math.max(0, page - 1))}>
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-6 7 6 7" /></svg>
+            <button type="button" class="step prev" aria-label="Trang trước" disabled={page === 0} onclick={() => goToPage(page - 1)}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-6 7 6 7" /></svg>
             </button>
           {/if}
 
-          <div class="window">
-            <div class="grid">
-              {#each visibleChars as d (d.k)}
+          <div
+            bind:this={winEl}
+            class="window"
+            class:paged={isPaged}
+            onpointermove={handleWindowPointerMove}
+            onpointerleave={resetSheen}
+          >
+            <div bind:this={gridEl} class="grid">
+              {#each visibleChars as d, i (d.k)}
                 <button
                   type="button"
                   class="tile"
@@ -770,7 +1278,9 @@
                   aria-pressed={selectedChar === d.k}
                   aria-label={[d.k, readingLabel(d), d.vi[0] || d.en[0], `N${d.l}`, d.w ? `WK ${d.w}` : '', gradeLabel(d.g)].filter(Boolean).join(' · ')}
                   title={[d.k, readingLabel(d), d.vi[0] || d.en[0], `N${d.l}`, d.w ? `WK ${d.w}` : '', gradeLabel(d.g)].filter(Boolean).join(' · ')}
-                  style={`--c:${JLPT_COLORS[d.l]};--p:${d.r ? Math.max(0.25, 1 - d.r / 2550) : 0.35}`}
+                  style={`--c:${JLPT_COLORS[d.l]};--p:${d.r ? Math.max(0.25, 1 - d.r / 2550) : 0.35}${i === finalRowOffsetIdx ? `;grid-column-start:${finalRowStartCol}` : ''}`}
+                  onpointerenter={(event) => warmDetail(event, d.k)}
+                  onpointerleave={cancelWarmup}
                   onclick={() => openKanji(d.k)}
                 >
                   <b lang="ja">{d.k}</b>
@@ -778,43 +1288,77 @@
                 </button>
               {/each}
             </div>
+            <div bind:this={seamEl} class="carousel-seam" aria-hidden="true"></div>
           </div>
 
           {#if totalPages > 1}
-            <button type="button" class="step next" aria-label="Trang sau" disabled={page + 1 >= totalPages} onclick={() => (page = Math.min(totalPages - 1, page + 1))}>
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 6 7-6 7" /></svg>
+            <button type="button" class="step next" aria-label="Trang sau" disabled={page + 1 >= totalPages} onclick={() => goToPage(page + 1)}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 6 7-6 7" /></svg>
             </button>
           {/if}
         </div>
 
         {#if scrubberSegments.length}
-          <nav class="scrubber-nav" aria-label="Phân trang">
-            <div class="track" style={`width:${Math.max(24, Math.min(72, scrubberSegments.length * 3.5 + 12))}%`} onpointerleave={() => (previewSeg = null)}>
+          <nav bind:this={navEl} class="scrubber-nav" aria-label="Phân trang">
+            <div
+              bind:this={trackEl}
+              class="track"
+              class:few={scrubberSegments.length <= 15}
+              role="slider"
+              tabindex="0"
+              aria-label="Trang Kanji"
+              aria-valuemin={1}
+              aria-valuemax={scrubberSegments.length}
+              aria-valuenow={page + 1}
+              style={`width:${Math.max(24, Math.min(72, scrubberSegments.length * 3.5 + 12))}%`}
+              onpointerleave={() => (previewSeg = null)}
+              onkeydown={(e) => {
+                const map: Record<string, number> = {
+                  ArrowRight: page + 1,
+                  ArrowUp: page + 1,
+                  ArrowLeft: page - 1,
+                  ArrowDown: page - 1,
+                  Home: 0,
+                  End: scrubberSegments.length - 1,
+                };
+                if (e.key in map) {
+                  e.preventDefault();
+                  goToPage(map[e.key]);
+                }
+              }}
+            >
               {#each scrubberSegments as seg}
+                <!-- svelte-ignore a11y_click_events_have_key_events -->
+                <!-- svelte-ignore a11y_no_static_element_interactions -->
                 <i
                   class:current={seg.page === page}
                   class:past={seg.page < page}
                   style={`flex:${seg.weight};--stripe:${seg.stripe}`}
                   aria-label={seg.label}
-                  role="button"
-                  tabindex="0"
-                  onclick={() => (page = seg.page)}
-                  onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (page = seg.page)}
-                  onpointerenter={(e) => {
-                    const navRect = (e.currentTarget.closest('.scrubber-nav') as HTMLElement)?.getBoundingClientRect();
-                    const r = e.currentTarget.getBoundingClientRect();
+                  onclick={() => goToPage(seg.page)}
+                  onpointermove={(e) => {
+                    if (!navEl) return;
+                    const navRect = navEl.getBoundingClientRect();
+                    const segRect = e.currentTarget.getBoundingClientRect();
+                    const rawLeft = segRect.left + segRect.width / 2 - navRect.left;
                     previewSeg = {
                       page: seg.page,
                       label: seg.label,
-                      leftPct: navRect ? ((r.left + r.width / 2 - navRect.left) / navRect.width) * 100 : 50,
+                      leftPx: Math.max(64, Math.min(navRect.width - 64, rawLeft)),
                     };
                   }}
                 ></i>
               {/each}
+              <span bind:this={needleEl} class="track-needle" aria-hidden="true"></span>
             </div>
-            {#if previewSeg}
-              <div class="track-preview" style={`left:${previewSeg.leftPct}%`}>{previewSeg.label}</div>
-            {/if}
+            <div
+              class="track-preview"
+              class:show={Boolean(previewSeg)}
+              style={`left:${previewSeg?.leftPx ?? 0}px`}
+              aria-hidden="true"
+            >
+              {previewSeg?.label ?? ''}
+            </div>
           </nav>
         {/if}
       {/if}
@@ -824,12 +1368,17 @@
   {#if selectedKanji}
     <KanjiDrawer
       kanji={selectedKanji}
-      detail={selectedDetail}
+      detail={deferredDetail && drawerOpening ? null : selectedDetail}
+      loading={detailPending || (deferredDetail && drawerOpening)}
+      deferred={deferredDetail}
       {compMeta}
+      {metaPending}
       {byChar}
       backChar={trail.at(-1)?.char ?? null}
       {keepPartId}
       {chosenWordIdx}
+      opening={drawerOpening}
+      closing={drawerClosing}
       onClose={closeDrawer}
       onBack={goBack}
       onPick={openKanji}
