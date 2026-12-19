@@ -1,4 +1,5 @@
 import type { KanjiIndexItem, LexSearchTuple, ScaleId } from './types';
+import { vocabularyMeaning } from './vocabulary';
 
 export const PAGE_SIZE = 42;
 
@@ -78,7 +79,7 @@ export function buildWordIndex(lex: LexSearchTuple[]): SearchWordIndex[] {
   return lex.map((row) => {
     const texts = [row[2], ...row[6]].filter(Boolean);
     const fields = texts.map(makeField);
-    return { fields, gloss: texts.join(' · ') };
+    return { fields, gloss: [...new Set(texts.map(vocabularyMeaning))].join(' · ') };
   });
 }
 

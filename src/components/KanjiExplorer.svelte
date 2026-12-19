@@ -458,19 +458,12 @@
   const visibleChars = $derived(searchResult.chars.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE));
   const selectedKanji = $derived(selectedChar ? byChar.get(selectedChar) ?? null : null);
 
-  // Exact v43 compact-set layout derivation (<= 4: 1 row, <= 18: 2 rows, else 3 rows)
-  const gridRows = $derived(totalMatches <= 4 ? 1 : totalMatches <= 18 ? 2 : 3);
+  // Keep the full card footprint. Only the tracks inside it adapt to the result count.
+  const gridRows = $derived(totalMatches <= 8 ? 1 : totalMatches <= 18 ? 2 : 3);
   const gridColumns = $derived(Math.ceil(Math.min(PAGE_SIZE, totalMatches) / gridRows) || 1);
-  const isCompactSet = $derived(totalMatches > 0 && totalMatches <= 18);
+  const mobileColumns = $derived(Math.min(6, Math.max(1, Math.ceil(Math.sqrt(totalMatches * 6 / 7)))));
+  const mobileRows = $derived(Math.ceil(totalMatches / mobileColumns) || 1);
   const isPaged = $derived(totalMatches > PAGE_SIZE);
-  const finalRowOffsetIdx = $derived(
-    totalMatches > 0 && totalMatches <= PAGE_SIZE && totalMatches % gridColumns !== 0
-      ? totalMatches - (totalMatches % gridColumns)
-      : -1,
-  );
-  const finalRowStartCol = $derived(
-    finalRowOffsetIdx >= 0 ? 1 + gridColumns - (totalMatches % gridColumns) : 0,
-  );
 
   const filterActive = $derived(scale !== 'jlpt' || lvl !== 0 || wkFilter !== 0 || gradeFilter !== 0);
 
@@ -803,9 +796,21 @@
     }
   }
 
+  function resetSearchPage() {
+    finishIntroNow();
+    cancelPageTurn();
+    page = 0;
+  }
+
+  function clearSearch() {
+    query = '';
+    resetSearchPage();
+    searchInputEl?.focus();
+  }
+
   function setMode(next: 'kanji' | 'meaning') {
     mode = next;
-    page = 0;
+    resetSearchPage();
     if (next === 'meaning') ensureLexLoaded();
     searchInputEl?.focus();
   }
@@ -936,28 +941,39 @@
   <a class="brand" href="/">
     <b class="brand-mark">字</b>
     <span>Kanji Explorer</span>
-    <span class="scope-pill" aria-live="polite">
-      {totalMatches.toLocaleString('vi-VN')} chữ{#if browsingMeaning} · {searchResult.words.length} từ{/if}
-    </span>
   </a>
 
   <div class="header-center">
-    <div class="search-box">
+    <div class="search-box" role="search" aria-label="Tra cứu Kanji">
       <div class="modes" role="group" aria-label="Kiểu tìm kiếm">
         <button type="button" aria-pressed={mode === 'kanji'} onclick={() => setMode('kanji')}>Kanji</button>
         <button type="button" aria-pressed={mode === 'meaning'} onclick={() => setMode('meaning')}>Nghĩa</button>
       </div>
-      <input
-        bind:this={searchInputEl}
-        type="search"
-        bind:value={query}
-        oninput={() => { finishIntroNow(); cancelPageTurn(); page = 0; }}
-        autocomplete="off"
-        spellcheck="false"
-        placeholder={mode === 'kanji' ? 'Nhập Kanji, ví dụ 一 国 人…' : 'Nhập nghĩa, Hán Việt…'}
-        aria-label={mode === 'kanji' ? 'Tìm Kanji' : 'Tìm theo nghĩa'}
-      />
-      <kbd>/</kbd>
+      <label class="search-field">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="10.5" cy="10.5" r="7.25" />
+          <path d="m16 16 5 5" />
+        </svg>
+        <input
+          bind:this={searchInputEl}
+          type="search"
+          bind:value={query}
+          oninput={resetSearchPage}
+          autocomplete="off"
+          spellcheck="false"
+          placeholder={mode === 'kanji' ? 'Tìm Kanji, ví dụ 日 本 人' : 'Tìm nghĩa hoặc âm Hán Việt'}
+          aria-label={mode === 'kanji' ? 'Tìm Kanji' : 'Tìm theo nghĩa'}
+          aria-keyshortcuts="/"
+        />
+        {#if !query}<kbd aria-hidden="true">/</kbd>{/if}
+      </label>
+      {#if query}
+        <button type="button" class="search-clear" aria-label="Xóa nội dung tìm kiếm" title="Xóa nội dung tìm kiếm" onclick={clearSearch}>
+          <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="m4 4 8 8m0-8-8 8" />
+          </svg>
+        </button>
+      {/if}
     </div>
 
     <button
@@ -1225,8 +1241,8 @@
     <div
       bind:this={deckEl}
       class="deck"
-      class:compact-set={isCompactSet}
-      style={`--columns:${gridColumns};--rows:${gridRows}`}
+      class:compact-set={totalMatches > 0 && totalMatches <= 18}
+      style={`--columns:${gridColumns};--rows:${gridRows};--mobile-columns:${mobileColumns};--mobile-rows:${mobileRows}`}
       onpointerdowncapture={finishIntroNow}
     >
       <div class="deck-head">
@@ -1283,7 +1299,7 @@
             onpointerleave={resetSheen}
           >
             <div bind:this={gridEl} class="grid">
-              {#each visibleChars as d, i (d.k)}
+              {#each visibleChars as d (d.k)}
                 <button
                   type="button"
                   class="tile"
@@ -1291,7 +1307,7 @@
                   aria-pressed={selectedChar === d.k}
                   aria-label={[d.k, readingLabel(d), d.vi[0] || d.en[0], `N${d.l}`, d.w ? `WK ${d.w}` : '', gradeLabel(d.g)].filter(Boolean).join(' · ')}
                   title={[d.k, readingLabel(d), d.vi[0] || d.en[0], `N${d.l}`, d.w ? `WK ${d.w}` : '', gradeLabel(d.g)].filter(Boolean).join(' · ')}
-                  style={`--c:${JLPT_COLORS[d.l]};--p:${d.r ? Math.max(0.25, 1 - d.r / 2550) : 0.35}${i === finalRowOffsetIdx ? `;grid-column-start:${finalRowStartCol}` : ''}`}
+                  style={`--c:${JLPT_COLORS[d.l]};--p:${d.r ? Math.max(0.25, 1 - d.r / 2550) : 0.35}`}
                   onpointerenter={(event) => warmDetail(event, d.k)}
                   onpointerdown={() => prefetchDetail(d.k)}
                   onfocus={() => prefetchDetail(d.k)}
@@ -1375,6 +1391,8 @@
               {previewSeg?.label ?? ''}
             </div>
           </nav>
+        {:else}
+          <div class="scrubber-nav" aria-hidden="true"></div>
         {/if}
       {/if}
     </div>
@@ -1407,6 +1425,7 @@
 
 <FeedbackModal
   bind:open={feedbackOpen}
+  reading={feedbackTarget ? readingLabel(feedbackTarget) : ''}
   kanjiId={feedbackTarget?.id ?? ''}
   character={feedbackTarget?.k ?? ''}
 />

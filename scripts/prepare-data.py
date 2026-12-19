@@ -178,16 +178,15 @@ def main() -> None:
             # even better: inline compact tuple [idx, kind, word, reading, shortMeaning, viFlag, level, tag]
             # so opening drawer works instantaneously in 1 chunk request without downloading lex-search.json!
             words_chunk.append([idx, kind, row[0], row[1], row[2], row[3], row[4], row[5], row[6]])
-            if len(words_ssg) < 12:
-                words_ssg.append({
-                    "word": row[0],
-                    "reading": row[1],
-                    "meaning": row[2],
-                    "vi": row[3],
-                    "level": row[4],
-                    "tag": row[5],
-                    "kind": kind if isinstance(kind, str) else "mixed",
-                })
+            words_ssg.append({
+                "word": row[0],
+                "reading": row[1],
+                "meaning": row[2],
+                "vi": row[3],
+                "level": row[4],
+                "tag": row[5],
+                "kind": kind if isinstance(kind, str) else "mixed",
+            })
 
         name_list = [[x["word"], x["reading"]] for x in names.get(key, [])]
 

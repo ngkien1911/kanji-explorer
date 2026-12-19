@@ -5,6 +5,7 @@
 
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import { vocabularyMeaning } from '@/lib/vocabulary';
   import gsap from 'gsap';
   import Lenis from 'lenis';
   import type { ComponentChip, ComponentMeta, KanjiDetail, KanjiIndexItem } from '@/lib/types';
@@ -315,7 +316,7 @@
       idx: w[0],
       word: w[2],
       reading: w[3],
-      meaning: w[4],
+      meaning: vocabularyMeaning(w[4]),
       vi: w[5],
       tag: w[7],
       kind: w[1],
@@ -461,8 +462,8 @@
       <div class="vocab-head">
         <h3>{namesOnly ? 'Tên riêng' : 'Từ vựng'}</h3>
         <div class="drawer-util-links">
-          <a class="mini-link" href={kanjiHref(kanji.k)}>Trang chi tiết ↗</a>
-          <button type="button" class="mini-link" onclick={() => onFeedback(kanji)}>Góp ý / Báo lỗi</button>
+          <a class="mini-link" href={kanjiHref(kanji.k)}>Chi tiết</a>
+          <button type="button" class="mini-link" onclick={() => onFeedback(kanji)}>Góp ý</button>
         </div>
         <span class="vocab-count" aria-live="polite">
           {#if loading}

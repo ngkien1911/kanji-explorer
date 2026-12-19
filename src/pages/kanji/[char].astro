@@ -7,6 +7,7 @@ import HorizonBackground from '@/components/HorizonBackground.svelte';
 import StrokePlayer from '@/components/StrokePlayer.svelte';
 import FeedbackModal from '@/components/FeedbackModal.svelte';
 import { getSsgData } from '@/lib/ssg';
+import { vocabularyMeaning } from '@/lib/vocabulary';
 import {
   JLPT_COLORS,
   cleanReadings,
@@ -135,7 +136,8 @@ const jsonLd = [
               client:idle
               kanjiId={item.id}
               character={item.k}
-              inlineTriggerLabel="Báo lỗi / Góp ý"
+              reading={hv}
+              inlineTriggerLabel="Góp ý"
             />
           </div>
         </div>
@@ -169,7 +171,7 @@ const jsonLd = [
       <section class="seo-card" id="seo-vocab-section">
         <div class="seo-card-head">
           <h2 style="margin:0;font-size:20px">
-            Từ vựng ví dụ ({item.wordCount} từ trong kho)
+            Từ vựng ví dụ ({item.words.length} từ)
           </h2>
           <button
             type="button"
@@ -195,11 +197,20 @@ const jsonLd = [
                     {w.reading}
                   </span>
                 )}
-                <b lang="ja">{w.word}</b>
-                <div class="seo-word-reading" lang="ja">{w.reading}</div>
-                <div class="seo-word-meaning">
-                  {w.tag && <em class="usage-badge">{w.tag}</em>}
-                  {w.vi ? '' : 'EN · '}{w.meaning}
+                <div class="seo-word-term" lang="ja">
+                  <b>{Array.from(w.word).map(ch => ch === item.k ? <mark>{ch}</mark> : ch)}</b>
+                  <span class="seo-word-reading">{w.reading}</span>
+                </div>
+                <div class="seo-word-gloss">
+                  <div class="seo-word-meaning">
+                    {w.tag && <em class="usage-badge">{w.tag}</em>}
+                    {w.vi ? '' : 'EN · '}{vocabularyMeaning(w.meaning)}
+                  </div>
+                  {w.level && (
+                    <span class="seo-word-level" style={`--level:${JLPT_COLORS[Number(w.level.slice(1))]}`}>
+                      {w.level}
+                    </span>
+                  )}
                 </div>
               </div>
             );
