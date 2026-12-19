@@ -1,0 +1,42 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+  title="Nguồn dữ liệu & Giấy phép | Kanji Explorer"
+  description="Ghi công và giấy phép cho toàn bộ nguồn dữ liệu mở sử dụng trong Kanji Explorer Web."
+  canonicalPath="/credits"
+>
+  <header class="seo-header">
+    <a class="brand" href="/"><b class="brand-mark">字</b><span>Kanji Explorer</span></a>
+    <nav class="seo-nav">
+      <a href="/">Tra cứu lưới</a>
+      <a href="/jlpt/n5">JLPT N5</a>
+      <a href="/bo-thu">214 Bộ thủ</a>
+    </nav>
+  </header>
+
+  <main class="seo-shell">
+    <section class="seo-card">
+      <h1 style="margin:0 0 12px">Nguồn dữ liệu &amp; Giấy phép</h1>
+      <p style="color:var(--muted);line-height:1.6">
+        Kanji Explorer sử dụng dữ liệu tổng hợp từ các nguồn mở uy tín theo giấy phép CC BY-SA 4.0 và giấy phép riêng của từng dự án:
+      </p>
+      <ul style="line-height:1.9;padding-left:20px">
+        <li><strong>OpenJLPT</strong> (CC BY-SA 4.0) — dữ liệu nền 2.383 Kanji và 7.811 từ vựng (kế thừa danh sách Jonathan Waller, JMdict, KANJIDIC2).</li>
+        <li><strong>EDRDG JMdict &amp; JMnedict</strong> (CC BY-SA 4.0) — 2.569 mục từ điển bổ sung và ví dụ tên riêng.</li>
+        <li><strong>Unicode Unihan 17.0</strong> (Unicode License v3) — nguồn đối chiếu bổ sung cho âm Hán Việt.</li>
+        <li><strong>WaniKani API v2</strong> — cấp độ 1–60 và cấu tạo thành phần tham chiếu cho 2.047 chữ Kanji.</li>
+        <li><strong>KanaDojo</strong> — nguồn đối chiếu chéo cho 62 hiệu chỉnh cấp JLPT (không sao chép tệp dữ liệu).</li>
+        <li><strong>KanjiVG</strong> © Ulrich Apel (CC BY-SA 3.0) — dữ liệu thứ tự nét SVG.</li>
+      </ul>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
+        <a class="secondary-btn" href="/notices/NOTICE.md">NOTICE.md</a>
+        <a class="secondary-btn" href="/notices/DICTIONARY-NOTICE.md">DICTIONARY-NOTICE.md</a>
+        <a class="secondary-btn" href="/notices/KANJIVG-NOTICE.md">KANJIVG-NOTICE.md</a>
+        <a class="secondary-btn" href="/notices/UNICODE-LICENSE.txt">UNICODE-LICENSE.txt</a>
+        <a class="secondary-btn" href="/notices/LICENSE">LICENSE</a>
+      </div>
+    </section>
+  </main>
+</BaseLayout>

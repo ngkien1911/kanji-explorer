@@ -1,0 +1,23 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import AdminDashboard from '@/components/AdminDashboard.svelte';
+import { getPublicSupabaseConfig } from '@/lib/supabase';
+
+export const prerender = false;
+
+const cfg = getPublicSupabaseConfig();
+---
+
+<BaseLayout
+  title="Quản trị | Kanji Explorer"
+  description="Dashboard quản trị traffic và góp ý người dùng cho Kanji Explorer."
+  canonicalPath="/admin"
+  noindex={true}
+>
+  <AdminDashboard
+    client:load
+    supabaseUrl={cfg.url}
+    supabaseAnonKey={cfg.anonKey}
+    configured={cfg.configured}
+  />
+</BaseLayout>

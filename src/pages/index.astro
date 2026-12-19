@@ -1,0 +1,41 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import KanjiExplorer from '@/components/KanjiExplorer.svelte';
+
+const siteOrigin = Astro.site?.origin ?? 'https://kanji-explorer.vercel.app';
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: 'Kanji Explorer',
+  url: siteOrigin,
+  inLanguage: 'vi',
+  description: 'Từ điển và công cụ khám phá 2.383 chữ Kanji tiếng Nhật theo âm Hán Việt, JLPT N5–N1, WaniKani 1–60 và lớp học Nhật Bản.',
+  potentialAction: {
+    '@type': 'SearchAction',
+    target: `${siteOrigin}/?kanji={search_term_string}`,
+    'query-input': 'required name=search_term_string',
+  },
+};
+---
+
+<BaseLayout
+  title="Kanji Explorer · Tra cứu 2.383 Kanji Hán Việt, JLPT & WaniKani"
+  description="Từ điển Kanji tiếng Việt mở, nhẹ và nhanh: tra cứu 2.383 chữ Hán theo âm Hán Việt, nghĩa, JLPT N5–N1, WaniKani 1–60, thứ tự nét viết KanjiVG và 10.425 từ vựng."
+  canonicalPath="/"
+  bodyClass="app-page"
+  jsonLd={jsonLd}
+>
+  <KanjiExplorer client:load />
+
+  <nav class="home-seo-strip" aria-label="Danh mục từ điển Kanji">
+    <a href="/jlpt/n5">JLPT N5</a>
+    <a href="/jlpt/n4">JLPT N4</a>
+    <a href="/jlpt/n3">JLPT N3</a>
+    <a href="/jlpt/n2">JLPT N2</a>
+    <a href="/jlpt/n1">JLPT N1</a>
+    <a href="/wanikani/1-10">WaniKani</a>
+    <a href="/lop/1">Lớp 1–6</a>
+    <a href="/bo-thu">214 Bộ thủ</a>
+    <a href="/credits">Nguồn &amp; Giấy phép</a>
+  </nav>
+</BaseLayout>

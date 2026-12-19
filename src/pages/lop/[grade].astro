@@ -1,0 +1,72 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { getSsgData } from '@/lib/ssg';
+import { GRADE_CHOICES, JLPT_COLORS, gradeSlug, kanjiHref, readingLabel } from '@/lib/format';
+import type { SsgKanji } from '@/lib/types';
+
+export function getStaticPaths() {
+  const data = getSsgData();
+  return GRADE_CHOICES.filter(([g]) => g > 0).map(([grade, shortLabel, fullLabel]) => ({
+    params: { grade: gradeSlug(grade) },
+    props: {
+      grade,
+      shortLabel,
+      fullLabel,
+      items: data.kanji
+        .filter((k) => k.g === grade)
+        .sort((a, b) => (a.r || 9999) - (b.r || 9999)),
+    },
+  }));
+}
+
+interface Props {
+  grade: number;
+  shortLabel: string;
+  fullLabel: string;
+  items: SsgKanji[];
+}
+
+const { grade, fullLabel, items } = Astro.props;
+const title = `Kanji ${fullLabel} Nhật Bản (${items.length} chữ) | Kanji Explorer`;
+const description = `Danh sách ${items.length} chữ Kanji nhóm ${fullLabel} theo chuẩn giáo dục Nhật Bản (KANJIDIC2), kèm âm Hán Việt, cấp JLPT và WaniKani.`;
+---
+
+<BaseLayout {title} {description} canonicalPath={`/lop/${gradeSlug(grade)}`}>
+  <header class="seo-header">
+    <a class="brand" href="/"><b class="brand-mark">字</b><span>Kanji Explorer</span></a>
+    <nav class="seo-nav">
+      <a href="/">Tra cứu lưới</a>
+      {GRADE_CHOICES.filter(([g]) => g > 0).map(([g, s]) => (
+        <a href={`/lop/${gradeSlug(g)}`} style={g === grade ? 'background:#0f171d;color:#fff' : undefined}>{s}</a>
+      ))}
+    </nav>
+  </header>
+
+  <main class="seo-shell">
+    <nav class="breadcrumb">
+      <a href="/">Trang chủ</a><span>›</span><span>{fullLabel}</span>
+    </nav>
+
+    <section class="seo-card">
+      <h1 style="margin:0 0 8px;font-size:32px">Kanji {fullLabel} · {items.length} chữ</h1>
+      <p style="margin:0 0 18px;color:var(--muted)">{description}</p>
+      <a class="primary-btn" href="/?scale=grade">Mở hệ Lớp học trong lưới tương tác</a>
+    </section>
+
+    <section class="seo-card">
+      <div class="seo-kanji-grid">
+        {items.map((k) => (
+          <a class="seo-kanji-tile" href={kanjiHref(k.k)} style={`--c:${JLPT_COLORS[k.l]}`}>
+            <b class="seo-kanji-char" lang="ja">{k.k}</b>
+            <span>{readingLabel(k)}</span>
+          </a>
+        ))}
+      </div>
+    </section>
+  </main>
+
+  <footer class="seo-footer">
+    <span>Kanji Explorer · {fullLabel}</span>
+    <a href="/credits">Nguồn &amp; Giấy phép</a>
+  </footer>
+</BaseLayout>

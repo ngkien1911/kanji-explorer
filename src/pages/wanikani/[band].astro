@@ -1,0 +1,74 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { getSsgData } from '@/lib/ssg';
+import { JLPT_COLORS, WK_BANDS, kanjiHref, readingLabel, wkBandSlug } from '@/lib/format';
+import type { SsgKanji } from '@/lib/types';
+
+export function getStaticPaths() {
+  const data = getSsgData();
+  return WK_BANDS.filter(([n]) => n > 0).map(([band, label]) => {
+    const items = data.kanji
+      .filter((k) => {
+        if (band === 7) return k.w === null;
+        const min = (band - 1) * 10 + 1;
+        const max = band * 10;
+        return k.w !== null && k.w >= min && k.w <= max;
+      })
+      .sort((a, b) => (a.w || 999) - (b.w || 999) || b.l - a.l);
+    return {
+      params: { band: wkBandSlug(band) },
+      props: { band, label, items },
+    };
+  });
+}
+
+interface Props {
+  band: number;
+  label: string;
+  items: SsgKanji[];
+}
+
+const { band, label, items } = Astro.props;
+const title = `Kanji WaniKani ${label} (${items.length} chữ) | Kanji Explorer`;
+const description = `Danh sách ${items.length} chữ Kanji thuộc nhóm WaniKani ${label}, kèm âm Hán Việt, cấp JLPT và thứ tự nét viết.`;
+---
+
+<BaseLayout {title} {description} canonicalPath={`/wanikani/${wkBandSlug(band)}`}>
+  <header class="seo-header">
+    <a class="brand" href="/"><b class="brand-mark">字</b><span>Kanji Explorer</span></a>
+    <nav class="seo-nav">
+      <a href="/">Tra cứu lưới</a>
+      {WK_BANDS.filter(([n]) => n > 0).map(([n, txt]) => (
+        <a href={`/wanikani/${wkBandSlug(n)}`} style={n === band ? 'background:#0f171d;color:#fff' : undefined}>{txt}</a>
+      ))}
+    </nav>
+  </header>
+
+  <main class="seo-shell">
+    <nav class="breadcrumb">
+      <a href="/">Trang chủ</a><span>›</span><span>WaniKani {label}</span>
+    </nav>
+
+    <section class="seo-card">
+      <h1 style="margin:0 0 8px;font-size:32px">Kanji WaniKani {label} · {items.length} chữ</h1>
+      <p style="margin:0 0 18px;color:var(--muted)">{description}</p>
+      <a class="primary-btn" href="/?scale=wk">Mở hệ WaniKani trong lưới tương tác</a>
+    </section>
+
+    <section class="seo-card">
+      <div class="seo-kanji-grid">
+        {items.map((k) => (
+          <a class="seo-kanji-tile" href={kanjiHref(k.k)} style={`--c:${JLPT_COLORS[k.l]}`} title={`${k.k} · ${readingLabel(k)} · ${k.w ? `WK ${k.w}` : 'Ngoài WK'}`}>
+            <b class="seo-kanji-char" lang="ja">{k.k}</b>
+            <span>{readingLabel(k)}</span>
+          </a>
+        ))}
+      </div>
+    </section>
+  </main>
+
+  <footer class="seo-footer">
+    <span>Kanji Explorer · WaniKani {label}</span>
+    <a href="/credits">Nguồn &amp; Giấy phép</a>
+  </footer>
+</BaseLayout>

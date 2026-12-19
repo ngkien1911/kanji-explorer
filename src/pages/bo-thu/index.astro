@@ -1,0 +1,51 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { getSsgData } from '@/lib/ssg';
+
+const { radicals } = getSsgData();
+const title = 'Bảng 214 Bộ thủ Khang Hy | Kanji Explorer';
+const description = 'Tra cứu đầy đủ 214 bộ thủ Khang Hy sắp theo số nét (1–17 nét), kèm âm Hán Việt, nghĩa và danh sách chữ Kanji thuộc từng bộ.';
+const byStrokes = new Map<number, typeof radicals>();
+for (const r of radicals) {
+  const list = byStrokes.get(r.strokes) ?? [];
+  list.push(r);
+  byStrokes.set(r.strokes, list);
+}
+const strokeGroups = [...byStrokes.entries()].sort((a, b) => a[0] - b[0]);
+---
+
+<BaseLayout {title} {description} canonicalPath="/bo-thu">
+  <header class="seo-header">
+    <a class="brand" href="/"><b class="brand-mark">字</b><span>Kanji Explorer</span></a>
+    <nav class="seo-nav">
+      <a href="/">Tra cứu lưới</a>
+      <a href="/jlpt/n5">JLPT N5–N1</a>
+      <a href="/credits">Nguồn</a>
+    </nav>
+  </header>
+
+  <main class="seo-shell">
+    <nav class="breadcrumb">
+      <a href="/">Trang chủ</a><span>›</span><span>214 Bộ thủ</span>
+    </nav>
+
+    <section class="seo-card">
+      <h1 style="margin:0 0 8px;font-size:32px">214 Bộ thủ Khang Hy</h1>
+      <p style="margin:0;color:var(--muted)">{description}</p>
+    </section>
+
+    {strokeGroups.map(([strokes, group]) => (
+      <section class="seo-card">
+        <h2 style="margin:0 0 12px;font-size:18px">{strokes} nét ({group.length} bộ)</h2>
+        <div class="seo-kanji-grid">
+          {group.map((r) => (
+            <a class="seo-kanji-tile" href={`/bo-thu/${r.number}`} style="--c:#21545c" title={`#${r.number} ${r.character} (${r.hanviet}) · ${r.meaning}`}>
+              <b class="seo-kanji-char" lang="ja">{r.character}</b>
+              <span>{r.hanviet} · {r.total}</span>
+            </a>
+          ))}
+        </div>
+      </section>
+    ))}
+  </main>
+</BaseLayout>

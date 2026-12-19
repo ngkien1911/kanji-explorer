@@ -1,0 +1,189 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import StrokePlayer from '@/components/StrokePlayer.svelte';
+import FeedbackModal from '@/components/FeedbackModal.svelte';
+import { getSsgData } from '@/lib/ssg';
+import {
+  JLPT_COLORS,
+  cleanReadings,
+  gradeLabel,
+  kanjiHref,
+  readingLabel,
+  readingList,
+} from '@/lib/format';
+import type { SsgKanji } from '@/lib/types';
+
+export function getStaticPaths() {
+  const data = getSsgData();
+  return data.kanji.map((item) => ({
+    params: { char: item.k },
+    props: { item },
+  }));
+}
+
+interface Props {
+  item: SsgKanji;
+}
+
+const { item } = Astro.props;
+const all = getSsgData();
+const byChar = new Map(all.kanji.map((k) => [k.k, k]));
+const hv = readingLabel(item);
+const primaryMeaning = item.vi[0] ?? item.en[0] ?? '';
+const title = `${item.k} (${hv}) — Nghĩa, Âm đọc, Cách viết | Kanji Explorer`;
+const description = `Chữ Kanji ${item.k} âm Hán Việt là ${readingList(item)}, nghĩa: ${item.vi.join(', ') || item.en.join(', ')}. Cấp JLPT N${item.l}${item.w ? `, WaniKani ${item.w}` : ''}, ${item.n} nét, bộ ${item.rad}.`;
+const siteOrigin = Astro.site?.origin ?? 'https://kanji-explorer.vercel.app';
+const pagePath = kanjiHref(item.k);
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'DefinedTerm',
+    name: `${item.k} (${hv})`,
+    termCode: item.id,
+    description,
+    inDefinedTermSet: `${siteOrigin}/jlpt/n${item.l}`,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Trang chủ', item: siteOrigin },
+      { '@type': 'ListItem', position: 2, name: `JLPT N${item.l}`, item: `${siteOrigin}/jlpt/n${item.l}` },
+      { '@type': 'ListItem', position: 3, name: `${item.k} (${hv})`, item: `${siteOrigin}${pagePath}` },
+    ],
+  },
+];
+---
+
+<BaseLayout {title} {description} canonicalPath={pagePath} {jsonLd}>
+  <header class="seo-header">
+    <a class="brand" href="/">
+      <b class="brand-mark">字</b>
+      <span>Kanji Explorer</span>
+    </a>
+    <nav class="seo-nav" aria-label="Điều hướng chính">
+      <a href="/">Tra cứu lưới</a>
+      <a href={`/jlpt/n${item.l}`}>JLPT N{item.l}</a>
+      <a href="/bo-thu">214 Bộ thủ</a>
+      <a href="/credits">Nguồn</a>
+    </nav>
+  </header>
+
+  <main class="seo-shell">
+    <nav class="breadcrumb" aria-label="Đường dẫn">
+      <a href="/">Trang chủ</a>
+      <span>›</span>
+      <a href={`/jlpt/n${item.l}`}>JLPT N{item.l}</a>
+      <span>›</span>
+      <span lang="ja">{item.k} ({hv})</span>
+    </nav>
+
+    <section class="seo-card seo-hero">
+      <StrokePlayer client:visible char={item.k} paths={item.paths} />
+
+      <div>
+        <div class="seo-badges">
+          <a class="seo-badge" href={`/jlpt/n${item.l}`}>
+            <i style={`width:8px;height:8px;border-radius:50%;background:${JLPT_COLORS[item.l]}`}></i>
+            JLPT N{item.l}
+          </a>
+          {item.w && (
+            <a class="seo-badge" href={`/wanikani/${Math.floor((item.w - 1) / 10) * 10 + 1}-${Math.floor((item.w - 1) / 10) * 10 + 10}`}>
+              WaniKani {item.w}
+            </a>
+          )}
+          {gradeLabel(item.g) && <span class="seo-badge">{gradeLabel(item.g)}</span>}
+          <span class="seo-badge">{item.n} nét</span>
+          <a class="seo-badge" href={`/bo-thu/${item.rn}`}>Bộ {item.rad} (#{item.rn})</a>
+          {item.r && <span class="seo-badge">Phổ biến #{item.r}</span>}
+        </div>
+
+        <h1>
+          <span lang="ja">{item.k}</span> · {hv}
+        </h1>
+        <p style="font-size:18px;font-weight:600;margin:0 0 8px;color:#2e424e">{primaryMeaning}</p>
+        {item.vi.length > 1 && (
+          <p style="margin:0 0 12px;color:var(--muted)">Nghĩa khác: {item.vi.slice(1).join(' · ')}</p>
+        )}
+
+        <div class="reading-groups" style="margin:14px 0 18px">
+          {cleanReadings(item.o).length > 0 && (
+            <div class="reading-line">
+              <strong style="font-size:12px;color:var(--muted);min-width:52px;align-self:center">Âm On</strong>
+              {cleanReadings(item.o).map((r) => <span class="reading-pill on" lang="ja">{r}</span>)}
+            </div>
+          )}
+          {cleanReadings(item.u).length > 0 && (
+            <div class="reading-line">
+              <strong style="font-size:12px;color:var(--muted);min-width:52px;align-self:center">Âm Kun</strong>
+              {cleanReadings(item.u).map((r) => <span class="reading-pill kun" lang="ja">{r}</span>)}
+            </div>
+          )}
+        </div>
+
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <a class="primary-btn" href={`/?kanji=${encodeURIComponent(item.k)}`}>Mở trong lưới tra cứu</a>
+          <FeedbackModal
+            client:idle
+            kanjiId={item.id}
+            character={item.k}
+            inlineTriggerLabel="Báo lỗi / Góp ý"
+          />
+        </div>
+      </div>
+    </section>
+
+    {item.words.length > 0 && (
+      <section class="seo-card">
+        <h2 style="margin:0 0 14px;font-size:20px">
+          Từ vựng ví dụ ({item.wordCount} từ trong kho)
+        </h2>
+        <div class="seo-word-list">
+          {item.words.map((w) => (
+            <div class="seo-word-item">
+              <b lang="ja">{w.word}</b>
+              <div style="font-family:var(--jp);font-size:13px;color:var(--teal);margin:2px 0 4px">{w.reading}</div>
+              <div style="font-size:13px;color:#3d505c">
+                {w.tag && <em class="usage-badge">{w.tag}</em>}
+                {w.vi ? '' : 'EN · '}{w.meaning}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    )}
+
+    {item.sameRadical.length > 0 && (
+      <section class="seo-card">
+        <h2 style="margin:0 0 14px;font-size:20px">
+          Chữ cùng bộ <span lang="ja">{item.rad}</span> (#{item.rn})
+        </h2>
+        <div class="seo-kanji-grid">
+          {item.sameRadical.map((ch) => {
+            const nb = byChar.get(ch);
+            if (!nb) return null;
+            return (
+              <a class="seo-kanji-tile" href={kanjiHref(ch)} style={`--c:${JLPT_COLORS[nb.l]}`}>
+                <b class="seo-kanji-char" lang="ja">{ch}</b>
+                <span>{readingLabel(nb)}</span>
+              </a>
+            );
+          })}
+        </div>
+      </section>
+    )}
+  </main>
+
+  <footer class="seo-footer">
+    <span>Kanji Explorer · {item.id} · Nguồn OpenJLPT, JMdict, KANJIDIC2, WaniKani, KanjiVG</span>
+    <span style="display:flex;gap:14px">
+      <a href="/jlpt/n5">N5</a>
+      <a href="/jlpt/n4">N4</a>
+      <a href="/jlpt/n3">N3</a>
+      <a href="/jlpt/n2">N2</a>
+      <a href="/jlpt/n1">N1</a>
+      <a href="/credits">Ghi công</a>
+    </span>
+  </footer>
+</BaseLayout>

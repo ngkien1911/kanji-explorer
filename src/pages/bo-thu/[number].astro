@@ -1,0 +1,78 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { getSsgData } from '@/lib/ssg';
+import { JLPT_COLORS, kanjiHref, readingLabel } from '@/lib/format';
+import type { SsgRadical } from '@/lib/types';
+
+export function getStaticPaths() {
+  const { radicals } = getSsgData();
+  return radicals.map((radical) => ({
+    params: { number: String(radical.number) },
+    props: { radical },
+  }));
+}
+
+interface Props {
+  radical: SsgRadical;
+}
+
+const { radical } = Astro.props;
+const { kanji } = getSsgData();
+const byChar = new Map(kanji.map((k) => [k.k, k]));
+const title = `Bộ thủ ${radical.character} (${radical.hanviet}) #${radical.number} | Kanji Explorer`;
+const description = `Bộ thủ #${radical.number} ${radical.character} (${radical.hanviet}): ${radical.meaning}. ${radical.strokes} nét, gồm ${radical.total} chữ Kanji trong kho Kanji Explorer.`;
+---
+
+<BaseLayout {title} {description} canonicalPath={`/bo-thu/${radical.number}`}>
+  <header class="seo-header">
+    <a class="brand" href="/"><b class="brand-mark">字</b><span>Kanji Explorer</span></a>
+    <nav class="seo-nav">
+      <a href="/">Tra cứu lưới</a>
+      <a href="/bo-thu">214 Bộ thủ</a>
+      <a href="/credits">Nguồn</a>
+    </nav>
+  </header>
+
+  <main class="seo-shell">
+    <nav class="breadcrumb">
+      <a href="/">Trang chủ</a><span>›</span>
+      <a href="/bo-thu">214 Bộ thủ</a><span>›</span>
+      <span lang="ja">{radical.character} ({radical.hanviet})</span>
+    </nav>
+
+    <section class="seo-card">
+      <div class="seo-badges">
+        <span class="seo-badge">Bộ #{radical.number}</span>
+        <span class="seo-badge">{radical.strokes} nét</span>
+        <span class="seo-badge">{radical.total} chữ</span>
+      </div>
+      <h1 style="margin:0 0 8px;font-size:36px">
+        <span lang="ja">{radical.character}</span> · {radical.hanviet}
+      </h1>
+      <p style="margin:0;color:var(--muted);font-size:16px">{radical.meaning}</p>
+      {radical.variants.length > 0 && (
+        <p style="margin:10px 0 0;color:var(--muted)">Biến thể thường gặp: <strong lang="ja">{radical.variants.join(' · ')}</strong></p>
+      )}
+    </section>
+
+    <section class="seo-card">
+      <h2 style="margin:0 0 14px;font-size:20px">Các chữ Kanji thuộc bộ {radical.character}</h2>
+      {radical.chars.length === 0 ? (
+        <p style="color:var(--muted)">Chưa có chữ nào trong kho 2.383 Kanji hiện tại thuộc bộ thủ này.</p>
+      ) : (
+        <div class="seo-kanji-grid">
+          {radical.chars.map((ch) => {
+            const k = byChar.get(ch);
+            if (!k) return null;
+            return (
+              <a class="seo-kanji-tile" href={kanjiHref(ch)} style={`--c:${JLPT_COLORS[k.l]}`}>
+                <b class="seo-kanji-char" lang="ja">{ch}</b>
+                <span>{readingLabel(k)}</span>
+              </a>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  </main>
+</BaseLayout>
