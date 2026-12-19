@@ -3,4 +3,4 @@ Allow: /
 Disallow: /admin
 Disallow: /api/
 
-Sitemap: https://kanji-explorer.vercel.app/sitemap-index.xml
+Sitemap: https://kanji-explorer-phi.vercel.app/sitemap-index.xml
