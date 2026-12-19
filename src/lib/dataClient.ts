@@ -4,6 +4,25 @@ let indexPromise: Promise<IndexPayload> | null = null;
 let compMetaPromise: Promise<ComponentMeta> | null = null;
 let lexPromise: Promise<LexSearchTuple[]> | null = null;
 
+// A page only contains part of each bucket. Keep it separate so a page
+// prefetch can never make a subsequent chunk lookup appear complete.
+const gridDetails = new Map<string, KanjiDetail>();
+const gridRequests = new Set<number>();
+
+export async function warmGridPage(page: number) {
+  if (gridRequests.has(page)) return;
+  gridRequests.add(page);
+  try {
+    const response = await fetch('/data/grid/' + page + '.json', { priority: 'low' });
+    if (!response.ok) throw new Error('Grid unavailable');
+    const rows: Record<string, KanjiDetail> = await response.json();
+    for (const [char, detail] of Object.entries(rows)) gridDetails.set(char, detail);
+  } catch {
+    // Speculative only. Clicking a tile can always use the regular chunk.
+    gridRequests.delete(page);
+  }
+}
+
 const chunkPromises = new Map<string, Promise<Record<string, KanjiDetail>>>();
 const chunkCache = new Map<string, Record<string, KanjiDetail>>();
 
@@ -47,10 +66,12 @@ export function loadLexSearch(): Promise<LexSearchTuple[]> {
 
 export function getCachedKanjiDetail(char: string): KanjiDetail | null {
   const data = chunkCache.get(chunkBucket(char));
-  return data?.[char] ?? null;
+  return data?.[char] ?? gridDetails.get(char) ?? null;
 }
 
 export async function loadKanjiDetail(char: string): Promise<KanjiDetail | null> {
+  const ready = getCachedKanjiDetail(char);
+  if (ready) return ready;
   const bucket = chunkBucket(char);
   if (chunkCache.has(bucket)) {
     return chunkCache.get(bucket)?.[char] ?? null;

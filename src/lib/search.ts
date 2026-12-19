@@ -1,5 +1,7 @@
 import type { KanjiIndexItem, LexSearchTuple, ScaleId } from './types';
 
+export const PAGE_SIZE = 42;
+
 export interface SearchField {
   text: string;
   raw: string;

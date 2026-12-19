@@ -16,6 +16,7 @@
     loadKanjiDetail,
     loadLexSearch,
     trackEvent,
+    warmGridPage,
   } from '@/lib/dataClient';
   import {
     GRADE_CHOICES,
@@ -27,6 +28,7 @@
     readingList,
   } from '@/lib/format';
   import {
+    PAGE_SIZE,
     buildKanjiMeaningsMap,
     buildWordIndex,
     cleanText,
@@ -35,25 +37,22 @@
     normVi,
     scoreField,
     sortByScale,
-    type SearchField,
     type SearchWordIndex,
   } from '@/lib/search';
   import HorizonBackground from './HorizonBackground.svelte';
   import KanjiDrawer from './KanjiDrawer.svelte';
   import FeedbackModal from './FeedbackModal.svelte';
 
-  const PAGE_SIZE = 42;
   const THEME_KEY = 'ke_web_theme';
   const MOTION_KEY = 'ke_web_horizon_motion';
   const JLPT_BG_KEY = 'ke_web_horizon_jlpt';
 
-  let indexData = $state<IndexPayload | null>(null);
+  let indexData = $state.raw<IndexPayload | null>(null);
   let loadError = $state('');
-  let compMeta = $state<ComponentMeta | null>(null);
-  let lexData = $state<LexSearchTuple[] | null>(null);
-  let wordIndex = $state<SearchWordIndex[] | null>(null);
+  let compMeta = $state.raw<ComponentMeta | null>(null);
+  let lexData = $state.raw<LexSearchTuple[] | null>(null);
+  let wordIndex = $state.raw<SearchWordIndex[] | null>(null);
   let lexLoading = $state(false);
-  let kanjiMeanings = $state<Map<string, SearchField[]>>(new Map());
   let byChar = $state<Map<string, KanjiIndexItem>>(new Map());
 
   // Navigation & filter state
@@ -65,7 +64,7 @@
   let gradeFilter = $state(0);
   let page = $state(0);
   let selectedChar = $state<string | null>(null);
-  let selectedDetail = $state<KanjiDetail | null>(null);
+  let selectedDetail = $state.raw<KanjiDetail | null>(null);
   let keepPartId = $state<string | null>(null);
   let chosenWordIdx = $state<number | null>(null);
   let trail = $state<{ char: string; scale: ScaleId; lvl: number; wkFilter: number; gradeFilter: number; page: number }[]>([]);
@@ -107,12 +106,11 @@
   let missTrackTimer = 0;
 
   // GSAP animation handles (client-only)
-  let introTl: gsap.core.Timeline | null = null;
-  let coupledTl: gsap.core.Timeline | null = null;
+  const introAnimations = new Set<Animation>();
+  let coupledMotion: Animation[] = [];
+  let openObserver: ResizeObserver | undefined;
   let pageTl: gsap.core.Timeline | null = null;
   let outgoingEl: HTMLElement | null = null;
-  let openRaf = 0;
-  let closeTimer = 0;
   let sheenRaf = 0;
   let pendingPoint: { x: number; y: number } | null = null;
   const OPEN_S = 0.3;
@@ -123,48 +121,40 @@
   }
 
   function finishIntroNow() {
-    if (!introTl) return;
-    introTl.progress(1).kill();
-    introTl = null;
+    // The resting state is already in CSS. Cancelling avoids seeking through
+    // every pending tile tween and resolving computed styles on pointerdown.
+    for (const animation of introAnimations) animation.cancel();
+    introAnimations.clear();
   }
 
   function runHeroIntro() {
-    if (typeof window === 'undefined' || prefersReducedMotion() || browsingMeaning || !deckEl) return;
-    const sp = new URLSearchParams(window.location.search);
-    if (sp.get('kanji')) return;
+    if (!deckEl || prefersReducedMotion() || browsingMeaning || new URLSearchParams(location.search).get('kanji')) return;
     finishIntroNow();
-    const tiles = gridEl ? gridEl.querySelectorAll('.tile') : [];
-    const headerItems = document.querySelectorAll('.app-header > *');
-    const deckHeadItems = document.querySelectorAll('.deck-head > *');
-    introTl = gsap.timeline({
-      defaults: { clearProps: 'transform,opacity' },
-      onComplete: () => { introTl = null; },
-    });
-    if (headerItems.length) {
-      introTl.from(headerItems, { y: -8, opacity: 0, duration: 0.32, stagger: 0.04, ease: 'power3.out' }, 0);
+
+    // Individual translate composes with the window's centering transform
+    // and the tiles' hover transforms. Keep v43's timing and GSAP stagger.
+    function reveal(nodes: Element[], y: number, duration: number, delay: number,
+      stagger: number | ((i: number) => number), curve: number[]) {
+      const linear = CSS.supports('animation-timing-function', 'linear(0, 1)');
+      const easing = linear ? 'linear(' + curve.join(',') + ')' : 'linear';
+      const frames = (linear ? [0, 1] : curve).map(t => ({ translate: '0 ' + y * (1 - t) + 'px', opacity: t }));
+      nodes.forEach((el, i) => {
+        const offset = typeof stagger === 'number' ? i * stagger : stagger(i);
+        const animation = el.animate(frames, { duration, easing, delay: delay + offset, fill: 'backwards' });
+        introAnimations.add(animation);
+        animation.onfinish = () => introAnimations.delete(animation);
+      });
     }
-    if (deckHeadItems.length) {
-      introTl.from(deckHeadItems, { y: 6, opacity: 0, duration: 0.28, stagger: 0.035, ease: 'power2.out' }, 0.04);
+
+    reveal([...document.querySelectorAll('.app-header > *')], -8, 320, 0, 40, slideEase);
+    reveal([...deckEl.querySelectorAll('.deck-head > *')], 6, 280, 40, 35, exitEase);
+    if (winEl) reveal([winEl], 10, 360, 60, 0, slideEase);
+    if (gridEl) {
+      const tiles = [...gridEl.querySelectorAll('.tile')];
+      const stagger = gsap.utils.distribute({ amount: 180, grid: [3, 14], from: 'start' });
+      reveal(tiles, 8, 300, 100, i => Number(stagger(i, tiles[i], tiles)), slideEase);
     }
-    if (winEl) {
-      introTl.from(winEl, { y: 10, opacity: 0, duration: 0.36, ease: 'power3.out' }, 0.06);
-    }
-    if (tiles.length) {
-      introTl.from(
-        tiles,
-        {
-          y: 8,
-          opacity: 0,
-          duration: 0.3,
-          stagger: { amount: 0.18, grid: [3, 14], from: 'start' },
-          ease: 'power3.out',
-        },
-        0.1,
-      );
-    }
-    if (navEl) {
-      introTl.from(navEl, { y: 6, opacity: 0, duration: 0.24, ease: 'power2.out' }, 0.18);
-    }
+    if (navEl) reveal([navEl], 6, 240, 180, 0, exitEase);
   }
 
   function applySheen() {
@@ -195,26 +185,56 @@
     if (!sheenRaf) sheenRaf = requestAnimationFrame(applySheen);
   }
 
+  // Sample the original GSAP curves once. Native transform/opacity animations
+  // can progress on the compositor while Svelte renders incoming dictionary data.
+  function sampleEase(name: string) {
+    const ease = gsap.parseEase(name);
+    return Array.from({ length: 61 }, (_, i) => ease(i / 60));
+  }
+  const slideEase = sampleEase('power3.out');
+  const exitEase = sampleEase('power2.out');
+
+  function drawerPose(el: Element) {
+    const style = getComputedStyle(el);
+    return {
+      y: style.transform === 'none' ? 0 : new DOMMatrixReadOnly(style.transform).m42,
+      opacity: Number(style.opacity),
+    };
+  }
+
+  function slideDrawer(deck: HTMLElement, drawer: HTMLElement, dy: number,
+    start: { y: number; opacity: number }, closing: boolean, finish: () => void) {
+    const duration = (closing ? CLOSE_S : OPEN_S) * 1000;
+    const frames = closing ? exitEase : slideEase;
+    const translate = (y: number) => 'translate3d(0,' + y + 'px,0)';
+    deck.classList.add('animating');
+    const motion = [drawer.animate(frames.map(t => ({
+      transform: translate(start.y * (1 - t) + (closing ? 52 * t : 0)),
+      opacity: start.opacity * (1 - t) + (closing ? 0 : t),
+    })), { duration: closing ? 220 : duration, fill: 'both' })];
+    if (Math.abs(dy) > 1) {
+      motion.push(deck.animate(slideEase.map(t => ({
+        transform: translate(dy * (1 - t)),
+      })), { duration, fill: 'both' }));
+    }
+    coupledMotion = motion;
+    Promise.all(motion.map(a => a.finished)).then(() => {
+      if (coupledMotion === motion) finish();
+    }, () => { /* Interrupted by a new selection or direction change. */ });
+  }
+
   function cancelCoupledMotion() {
-    if (openRaf) {
-      cancelAnimationFrame(openRaf);
-      openRaf = 0;
-    }
-    window.clearTimeout(closeTimer);
-    closeTimer = 0;
-    if (coupledTl) {
-      coupledTl.kill();
-      coupledTl = null;
-    }
-    const drawerEl = mainEl?.querySelector('.drawer') as HTMLElement | null;
-    const targets = [deckEl, drawerEl].filter((x): x is HTMLElement => Boolean(x));
-    if (targets.length) gsap.set(targets, { clearProps: 'transform,opacity' });
+    openObserver?.disconnect();
+    openObserver = undefined;
+    for (const animation of coupledMotion) animation.cancel();
+    coupledMotion = [];
     deckEl?.classList.remove('animating');
     drawerOpening = false;
     drawerClosing = false;
   }
 
   function cancelPageTurn() {
+    if (!pageTl && !outgoingEl) return;
     if (pageTl) {
       pageTl.kill();
       pageTl = null;
@@ -229,7 +249,7 @@
     if (needleEl) needleEl.style.opacity = '0';
     const targets: Element[] = [];
     if (gridEl) {
-      targets.push(gridEl, ...Array.from(gridEl.querySelectorAll('.tile')));
+      targets.push(gridEl);
     }
     if (pageNumSpanEl) targets.push(pageNumSpanEl);
     if (seamEl) targets.push(seamEl);
@@ -262,6 +282,7 @@
       return;
     }
 
+    const winW = winEl.clientWidth || 1000;
     const cs = getComputedStyle(gridEl);
     const clone = gridEl.cloneNode(true) as HTMLElement;
     clone.className = 'outgoing';
@@ -284,9 +305,7 @@
       outgoingEl = null;
       return;
     }
-    gridEl.after(clone);
 
-    const winW = winEl.clientWidth || 1000;
     const gap = 28;
     const slideDist = winW + gap;
     const dur = 0.24;
@@ -295,6 +314,7 @@
     const curSeg = trackEl?.querySelector('i.current') as HTMLElement | null;
     const newNeedleX = curSeg ? curSeg.offsetLeft + curSeg.offsetWidth / 2 : 0;
 
+    gridEl.after(clone);
     pageTl = gsap.timeline({
       onComplete: () => {
         outgoingEl?.remove();
@@ -365,6 +385,9 @@
 
   // Derived filtered results
   const allKanji = $derived(indexData?.kanji ?? []);
+
+  // Build the Vietnamese search index only when a meaning query reads it.
+  const kanjiMeanings = $derived(buildKanjiMeaningsMap(allKanji));
 
   const searchResult = $derived.by(() => {
     const key = query.trim().toLowerCase().normalize('NFC');
@@ -555,14 +578,27 @@
       .finally(() => { metaPending = false; });
   }
 
+  // Wait for paging to settle so scrubbing rapidly does not download every page.
+  $effect(() => {
+    if (!indexData || query.trim() || scale !== 'jlpt' || lvl || selectedChar) return;
+    const current = page;
+    const timer = window.setTimeout(() => void warmGridPage(current), 260);
+    return () => window.clearTimeout(timer);
+  });
+
+  function prefetchDetail(char: string) {
+    cancelWarmup();
+    warmMeta();
+    void loadKanjiDetail(char).catch(() => {});
+  }
+
   function warmDetail(event: PointerEvent, char: string) {
     cancelWarmup();
     if (event.pointerType === 'touch' || drawerOpening || drawerClosing) return;
     warmTimer = window.setTimeout(() => {
       if (drawerOpening || drawerClosing) return;
-      warmMeta();
-      void loadKanjiDetail(char).catch(() => {});
-    }, 80);
+      prefetchDetail(char);
+    }, 45);
   }
 
   function selectDetail(char: string) {
@@ -587,18 +623,20 @@
     nextWordIdx: number | null = null,
   ) {
     if (!byChar.has(char)) return;
-    finishIntroNow();
-    cancelPageTurn();
 
     const prevChar = selectedChar;
     const wasOpen = Boolean(prevChar && !drawerClosing);
     const animateOpen = !wasOpen && !prefersReducedMotion() && Boolean(deckEl) && !browsingMeaning;
+    const closingEl = drawerClosing ? mainEl?.querySelector('.drawer') : null;
+    const resume = closingEl ? drawerPose(closingEl) : null;
     const beforeRect = animateOpen ? deckEl!.getBoundingClientRect() : null;
+    finishIntroNow();
+    cancelPageTurn();
 
     if (animateOpen) {
       cancelCoupledMotion();
       drawerOpening = true;
-    } else if (drawerClosing || drawerOpening) {
+    } else if (drawerClosing) {
       cancelCoupledMotion();
     }
 
@@ -611,46 +649,32 @@
     selectDetail(char);
 
     // Reveal selected character page if visible in current match list
-    const idx = searchResult.chars.findIndex((d) => d.k === char);
+    const idx = visibleChars.some((d) => d.k === char) ? -1 : searchResult.chars.findIndex((d) => d.k === char);
     if (idx >= 0) page = Math.floor(idx / PAGE_SIZE);
 
     trackEvent({ event_type: 'kanji_open', kanji_char: char });
 
     if (animateOpen && beforeRect && deckEl) {
       await tick();
+      if (!drawerOpening) return;
       const drawerEl = mainEl?.querySelector('.drawer') as HTMLElement | null;
       if (drawerEl && deckEl) {
-        const afterRect = deckEl.getBoundingClientRect();
-        const trayH = drawerEl.getBoundingClientRect().height || 360;
-        const dy = (beforeRect.top + beforeRect.height / 2) - (afterRect.top + afterRect.height / 2);
-        const drawerStartY = Math.min(88, Math.max(44, trayH * 0.18));
-        deckEl.classList.add('animating');
-        if (Math.abs(dy) > 1) gsap.set(deckEl, { y: dy, force3D: true });
-        gsap.set(drawerEl, { y: drawerStartY, opacity: 0.01, force3D: true });
-        openRaf = requestAnimationFrame(() => {
-          openRaf = 0;
-          coupledTl = gsap.timeline({
-            onComplete: () => {
-              coupledTl = null;
-              deckEl?.classList.remove('animating');
-              drawerOpening = false;
-              const targets = [deckEl, drawerEl].filter((x): x is HTMLElement => Boolean(x));
-              if (targets.length) gsap.set(targets, { clearProps: 'transform,opacity' });
-            },
-          });
-          if (Math.abs(dy) > 1 && deckEl) {
-            coupledTl.to(
-              deckEl,
-              { y: 0, duration: OPEN_S, ease: 'power3.out', force3D: true, clearProps: 'transform' },
-              0,
-            );
+        // First ResizeObserver delivery is after layout and before paint. Avoid
+        // forcing a synchronous layout of the newly mounted dictionary here.
+        openObserver = new ResizeObserver(([entry]) => {
+          openObserver?.disconnect();
+          openObserver = undefined;
+          if (!drawerOpening || !deckEl || !drawerEl.isConnected) {
+            drawerOpening = false;
+            return;
           }
-          coupledTl.to(
-            drawerEl,
-            { y: 0, opacity: 1, duration: OPEN_S, ease: 'power3.out', force3D: true, clearProps: 'transform,opacity' },
-            0,
-          );
+          const afterRect = deckEl.getBoundingClientRect();
+          const trayH = entry.borderBoxSize?.[0]?.blockSize ?? drawerEl.offsetHeight;
+          const dy = beforeRect.top - afterRect.top + (beforeRect.height - afterRect.height) / 2;
+          const startY = Math.min(88, Math.max(44, trayH * 0.18));
+          slideDrawer(deckEl, drawerEl, dy, resume ?? { y: startY, opacity: 0.01 }, false, cancelCoupledMotion);
         });
+        openObserver.observe(drawerEl);
       } else {
         drawerOpening = false;
       }
@@ -671,7 +695,7 @@
   async function closeDrawer() {
     finishIntroNow();
     cancelPageTurn();
-    if (!selectedChar) return;
+    if (!selectedChar || drawerClosing) return;
     const drawerEl = mainEl?.querySelector('.drawer') as HTMLElement | null;
     if (prefersReducedMotion() || !deckEl || !drawerEl || browsingMeaning) {
       cancelCoupledMotion();
@@ -682,10 +706,12 @@
       trail = [];
       return;
     }
-    cancelCoupledMotion();
     const beforeRect = deckEl.getBoundingClientRect();
+    const start = drawerPose(drawerEl);
+    cancelCoupledMotion();
     drawerClosing = true;
     await tick();
+    if (!drawerClosing) return;
     const afterRect = deckEl.getBoundingClientRect();
     const dy = (beforeRect.top + beforeRect.height / 2) - (afterRect.top + afterRect.height / 2);
 
@@ -699,26 +725,7 @@
       trail = [];
     };
 
-    deckEl.classList.add('animating');
-    if (Math.abs(dy) > 1) gsap.set(deckEl, { y: dy, force3D: true });
-    gsap.set(drawerEl, { y: 0, opacity: 1, force3D: true });
-    openRaf = requestAnimationFrame(() => {
-      openRaf = 0;
-      coupledTl = gsap.timeline({ onComplete: finishClose });
-      if (Math.abs(dy) > 1 && deckEl) {
-        coupledTl.to(
-          deckEl,
-          { y: 0, duration: CLOSE_S, ease: 'power3.out', force3D: true, clearProps: 'transform' },
-          0,
-        );
-      }
-      coupledTl.to(
-        drawerEl,
-        { y: 52, opacity: 0, duration: 0.22, ease: 'power2.out', force3D: true },
-        0,
-      );
-    });
-    closeTimer = window.setTimeout(finishClose, CLOSE_S * 1000 + 140);
+    slideDrawer(deckEl, drawerEl, dy, start, true, finishClose);
   }
 
   function applyFilterKeepingDrawer() {
@@ -844,6 +851,11 @@
         ])
       : Promise.all([loadIndex(), Promise.resolve(null), Promise.resolve(null)]);
 
+    if (!kParam) {
+      warmMeta();
+      if (!sParam && !lvParam) void warmGridPage(0);
+    }
+
     preloadPromise
       .then(async ([payload, preDetail, preMeta]) => {
         const map = new Map<string, KanjiIndexItem>();
@@ -857,7 +869,6 @@
 
         // Apply index + preloaded kanji detail together so deep links render in one smooth frame
         byChar = map;
-        kanjiMeanings = buildKanjiMeaningsMap(payload.kanji);
         if (preMeta) compMeta = preMeta;
         if (kParam && map.has(kParam)) {
           const permit = (d: KanjiIndexItem) => matchFilters(d, scale, lvl, wkFilter, gradeFilter);
@@ -1167,6 +1178,8 @@
                   class:chosen={selectedChar === d.k}
                   style={`--level:${JLPT_COLORS[d.l]}`}
                   onpointerenter={(event) => warmDetail(event, d.k)}
+                  onpointerdown={() => prefetchDetail(d.k)}
+                  onfocus={() => prefetchDetail(d.k)}
                   onpointerleave={cancelWarmup}
                   onclick={() => openKanji(d.k)}
                 >
@@ -1280,6 +1293,8 @@
                   title={[d.k, readingLabel(d), d.vi[0] || d.en[0], `N${d.l}`, d.w ? `WK ${d.w}` : '', gradeLabel(d.g)].filter(Boolean).join(' · ')}
                   style={`--c:${JLPT_COLORS[d.l]};--p:${d.r ? Math.max(0.25, 1 - d.r / 2550) : 0.35}${i === finalRowOffsetIdx ? `;grid-column-start:${finalRowStartCol}` : ''}`}
                   onpointerenter={(event) => warmDetail(event, d.k)}
+                  onpointerdown={() => prefetchDetail(d.k)}
+                  onfocus={() => prefetchDetail(d.k)}
                   onpointerleave={cancelWarmup}
                   onclick={() => openKanji(d.k)}
                 >
@@ -1368,8 +1383,8 @@
   {#if selectedKanji}
     <KanjiDrawer
       kanji={selectedKanji}
-      detail={deferredDetail && drawerOpening ? null : selectedDetail}
-      loading={detailPending || (deferredDetail && drawerOpening)}
+      detail={selectedDetail}
+      loading={detailPending}
       deferred={deferredDetail}
       {compMeta}
       {metaPending}

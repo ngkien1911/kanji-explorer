@@ -1,5 +1,10 @@
+<script module lang="ts">
+  // Geometry depends only on the dictionary entry, even across drawer mounts.
+  const chipBoxCache = new Map<string, { vb: string; sw: number }>();
+</script>
+
 <script lang="ts">
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy } from 'svelte';
   import gsap from 'gsap';
   import Lenis from 'lenis';
   import type { ComponentChip, ComponentMeta, KanjiDetail, KanjiIndexItem } from '@/lib/types';
@@ -54,8 +59,6 @@
     onFeedback,
   }: Props = $props();
 
-  const chipBoxCache = new Map<string, { vb: string; sw: number }>();
-
   let partIdx = $state(0);
   let hoverChip: ComponentChip | null = $state(null);
   let wordStart = $state(0);
@@ -86,7 +89,7 @@
     return idx >= 0 ? idx : 0;
   }
 
-  $effect(() => {
+  $effect.pre(() => {
     void kanji.k;
     if (!detail) return;
     if (keepPartId) {
@@ -123,9 +126,10 @@
     const det = detail;
     const container = chipsEl;
     if (!det || !container) return;
-    let cancelled = false;
-    tick().then(() => {
-      if (cancelled || !container.isConnected) return;
+    const observer = new ResizeObserver(() => {
+      observer.disconnect();
+      if (!container.isConnected) return;
+      const boxes: { svg: SVGSVGElement; vb: string; sw: number }[] = [];
       container.querySelectorAll<SVGSVGElement>('.chip-btn svg').forEach((svg, idx) => {
         const cacheKey = `${k}:${idx}`;
         let cached = chipBoxCache.get(cacheKey);
@@ -180,13 +184,16 @@
           }
           chipBoxCache.set(cacheKey, cached);
         }
-        svg.setAttribute('viewBox', cached.vb);
-        svg.setAttribute('stroke-width', String(cached.sw));
+        boxes.push({ svg, ...cached });
       });
+      // Finish all geometry reads before changing the SVG viewport.
+      for (const { svg, vb, sw } of boxes) {
+        svg.setAttribute('viewBox', vb);
+        svg.setAttribute('stroke-width', String(sw));
+      }
     });
-    return () => {
-      cancelled = true;
-    };
+    observer.observe(container);
+    return () => observer.disconnect();
   });
 
   function lenisTick(time: number) {
