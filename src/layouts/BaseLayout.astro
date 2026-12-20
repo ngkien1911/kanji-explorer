@@ -33,6 +33,12 @@ const ldBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
     <meta charset="utf-8" />
     <link rel="expect" href="#horizon-transition" blocking="render" media="(prefers-reduced-motion: no-preference)" />
     <script is:inline>
+      if (
+        location.pathname === '/' &&
+        /(?:^|[#&])(?:access_token|refresh_token|error_code)=|(?:^|[#&])type=(?:recovery|invite|magiclink)\b/.test(location.hash)
+      ) {
+        location.replace('/admin' + location.hash);
+      }
       window.addEventListener('pagereveal', ({ viewTransition }) => {
         if (!viewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
         // The static grid receives its initial level through the URL before Svelte mounts.

@@ -3089,7 +3089,101 @@ body.theme-horizon .drawer {
   text-decoration: underline;
 }
 
-/* ==================== Admin Dashboard ==================== */
+/* ==================== Admin Dashboard (Japanese-Swiss Typography) ==================== */
+body.admin-page {
+  --ink: #111214;
+  --base: #f4f3ef;
+  --paper: #fbfaf7;
+  --muted: #575a60;
+  --rule: rgba(17, 18, 20, 0.16);
+  --rule-strong: #111214;
+  --accent: #c8281e;
+  --teal: #c8281e;
+  background: var(--base);
+  color: var(--ink);
+  min-height: 100dvh;
+}
+
+body.admin-page .admin-shell {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+body.admin-page .seo-card {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  box-shadow: none;
+  padding: 24px;
+  margin-bottom: 18px;
+}
+
+body.admin-page .kpi-card {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  box-shadow: none;
+  padding: 18px 20px;
+}
+
+body.admin-page .kpi-card[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--base);
+}
+
+body.admin-page .kpi-card[aria-pressed="true"] small {
+  color: rgba(244, 243, 239, 0.72);
+}
+
+body.admin-page .primary-btn {
+  border-radius: 2px;
+  background: var(--ink);
+  color: var(--base);
+  border: 1px solid var(--ink);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+body.admin-page .primary-btn:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  opacity: 1;
+}
+
+body.admin-page .secondary-btn {
+  border-radius: 2px;
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  font-weight: 600;
+}
+
+body.admin-page .secondary-btn:hover:not(:disabled) {
+  background: #fff;
+  border-color: var(--ink);
+}
+
+body.admin-page .status-pill {
+  border-radius: 2px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+body.admin-page button:focus-visible,
+body.admin-page input:focus-visible,
+body.admin-page select:focus-visible,
+body.admin-page textarea:focus-visible,
+body.admin-page a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .admin-shell {
   width: min(1180px, calc(100vw - 36px));
   margin: 0 auto;
