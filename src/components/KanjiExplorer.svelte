@@ -103,7 +103,7 @@
   let needleEl: HTMLSpanElement | undefined = $state();
   let pageNumSpanEl: HTMLSpanElement | undefined = $state();
   let mainEl: HTMLElement | undefined = $state();
-  let missTrackTimer = 0;
+  let lastSearch = "";
 
   // GSAP animation handles (client-only)
   const introAnimations = new Set<Animation>();
@@ -512,16 +512,20 @@
     });
   });
 
-  // Track empty searches (debounced)
+  // Count one settled query even if filters or search results change later.
   $effect(() => {
     const q = query.trim();
-    const isMiss = browsingMeaning && !lexLoading && searchResult.chars.length === 0 && searchResult.words.length === 0;
-    window.clearTimeout(missTrackTimer);
-    if (isMiss && q.length >= 2) {
-      missTrackTimer = window.setTimeout(() => {
-        trackEvent({ event_type: 'search_miss', query: q });
-      }, 900);
-    }
+    if (!q) { lastSearch = ''; return; }
+    if (!indexData || (mode === 'meaning' && (lexLoading || !lexData))) return;
+    const key = mode + ':' + q;
+    if (key === lastSearch) return;
+    const miss = !searchResult.chars.length && !searchResult.words.length;
+    const timer = window.setTimeout(() => {
+      lastSearch = key;
+      trackEvent({ event_type: 'search' });
+      if (miss) trackEvent({ event_type: 'search_miss', query: q });
+    }, 900);
+    return () => window.clearTimeout(timer);
   });
 
   // Sync body classes for theme and display switches
@@ -890,7 +894,6 @@
           runHeroIntro();
         }
 
-        trackEvent({ event_type: 'page_view' });
       })
       .catch((err) => {
         loadError = err?.message || 'Không tải được dữ liệu Kanji.';
@@ -940,7 +943,7 @@
 <header class="app-header">
   <a class="brand" href="/">
     <b class="brand-mark">字</b>
-    <span>Kanji Explorer</span>
+    <h1 style="font:inherit;margin:0">Kanji Explorer<span class="sr-only"> · Từ điển Kanji tiếng Việt</span></h1>
   </a>
 
   <div class="header-center">
@@ -993,6 +996,12 @@
   </div>
 
   <div class="header-actions">
+    <button type="button" class="hdr-btn icon-only" aria-label="Góp ý website" title="Góp ý website"
+      onclick={() => { activeMenu = null; feedbackTarget = null; feedbackOpen = true; }}>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+        <path d="M4 4h16v13H9l-5 4zM8 9h8M8 13h5" />
+      </svg>
+    </button>
     <button
       bind:this={settingsBtnEl}
       type="button"

@@ -2,10 +2,11 @@
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import KanjiExplorer from '@/components/KanjiExplorer.svelte';
 
-const siteOrigin = Astro.site?.origin ?? 'https://kanji-explorer.vercel.app';
+const siteOrigin = Astro.site!.origin;
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'WebSite',
+  '@id': `${siteOrigin}/#website`,
   name: 'Kanji Explorer',
   url: siteOrigin,
   inLanguage: 'vi',

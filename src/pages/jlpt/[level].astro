@@ -25,10 +25,20 @@ interface Props {
 
 const { level, items } = Astro.props;
 const title = `Danh sách ${items.length} Kanji JLPT N${level} | Kanji Explorer`;
-const description = `Tổng hợp ${items.length} chữ Kanji JLPT N${level} kèm âm Hán Việt, nghĩa tiếng Việt, cấp WaniKani và thứ tự nét viết (đã hiệu chỉnh lỗi supplementary OpenJLPT).`;
+const description = `Danh sách JLPT N${level} của Kanji Explorer gồm ${items.length} chữ, trong đó có ${items.slice(0,3).map(k => k.k + ' (' + readingLabel(k) + ')').join(', ')}. Chọn một chữ để xem nghĩa, cách đọc On và Kun, thứ tự nét và từ ví dụ.`;
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'DefinedTermSet',
+  name: `Kanji JLPT N${level}`,
+  url: new URL(`/jlpt/n${level}`, Astro.site).href,
+  description,
+  inLanguage: 'vi',
+  isPartOf: { '@id': new URL('/#website', Astro.site).href },
+  hasDefinedTerm: items.map(k => ({ '@id': new URL(kanjiHref(k.k) + '#term', Astro.site).href })),
+};
 ---
 
-<BaseLayout bodyClass="kanji-page theme-horizon" jlptLevel={level} {title} {description} canonicalPath={`/jlpt/n${level}`}>
+<BaseLayout {jsonLd} bodyClass="kanji-page theme-horizon" jlptLevel={level} {title} {description} canonicalPath={`/jlpt/n${level}`}>
   <HorizonBackground client:load {level} usePreferences />
   <header class="seo-header">
     <a class="brand" href="/"><b class="brand-mark">字</b><span>Kanji Explorer</span></a>
@@ -49,6 +59,7 @@ const description = `Tổng hợp ${items.length} chữ Kanji JLPT N${level} kè
     <section class="seo-card">
       <h1 style="margin:0 0 8px;font-size:32px">Kanji JLPT N{level} · {items.length} chữ</h1>
       <p style="margin:0 0 18px;color:var(--muted)">{description}</p>
+      <p>Phân cấp dùng để tham khảo khi ôn tập. <a href="/credits">Xem nguồn dữ liệu và cách đối chiếu cấp độ</a>.</p>
       <a class="primary-btn" href={`/?scale=jlpt&level=N${level}`}>Mở JLPT N{level} trong lưới tương tác</a>
     </section>
 

@@ -60,10 +60,13 @@ const componentGroups = (item.chips || [])
     };
   });
 const hv = readingLabel(item);
-const primaryMeaning = item.vi[0] ?? item.en[0] ?? '';
-const title = `${item.k} (${hv}) — Nghĩa, Âm đọc, Cách viết | Kanji Explorer`;
-const description = `Chữ Kanji ${item.k} âm Hán Việt là ${readingList(item)}, nghĩa: ${item.vi.join(', ') || item.en.join(', ')}. Cấp JLPT N${item.l}${item.w ? `, WaniKani ${item.w}` : ''}, ${item.n} nét, bộ ${item.rad}.`;
-const siteOrigin = Astro.site?.origin ?? 'https://kanji-explorer.vercel.app';
+const primaryMeaning = item.vi[0];
+const title = `${item.k} (${hv}) nghĩa là gì? ${primaryMeaning} · JLPT N${item.l} | Kanji Explorer`;
+const summary = `Chữ ${item.k} có nghĩa là “${primaryMeaning}”${item.h ? `, đọc theo âm Hán Việt là ${readingList(item)}` : ''}. Chữ này có ${item.n} nét, thuộc bộ ${item.rad} và được xếp vào nhóm JLPT N${item.l} trong từ điển.`;
+const readings = [ ['On', cleanReadings(item.o)], ['Kun', cleanReadings(item.u)] ] as const;
+const description = [summary, ...readings.filter(([, list]) => list.length)
+  .map(([name,list]) => `Âm ${name} gồm ${list.slice(0, 2).join(', ')}.`)].join(' ');
+const siteOrigin = Astro.site!.origin;
 const pagePath = kanjiHref(item.k);
 
 const jsonLd = [
@@ -71,8 +74,16 @@ const jsonLd = [
     '@context': 'https://schema.org',
     '@type': 'DefinedTerm',
     name: `${item.k} (${hv})`,
+    '@id': `${siteOrigin}${pagePath}#term`,
+    url: `${siteOrigin}${pagePath}`,
+    alternateName: [item.k, item.h, ...item.alt].filter(Boolean),
     termCode: item.id,
     description,
+    mainEntityOfPage: {
+      '@type': 'WebPage', url: `${siteOrigin}${pagePath}`, inLanguage: 'vi',
+      isPartOf: { '@id': `${siteOrigin}/#website` },
+      citation: `${siteOrigin}/credits`,
+    },
     inDefinedTermSet: `${siteOrigin}/jlpt/n${item.l}`,
   },
   {
@@ -145,7 +156,8 @@ const jsonLd = [
         <h1>
           <span lang="ja">{item.k}</span> · {hv}
         </h1>
-        <p style="font-size:18px;font-weight:600;margin:0 0 8px;color:#2e424e">{primaryMeaning}</p>
+        <p style="font-size:16px;line-height:1.65;margin:0 0 8px;color:#2e424e">{summary}</p>
+        <a href={`/bo-thu/${item.rn}`} style="display:inline-block;margin-bottom:10px;color:var(--teal)">Tra bộ {item.rad} (#{item.rn})</a>
         {item.vi.length > 1 && (
           <p style="margin:0 0 12px;color:var(--muted)">Nghĩa khác: {item.vi.slice(1).join(' · ')}</p>
         )}

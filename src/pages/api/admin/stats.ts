@@ -13,44 +13,37 @@ export const GET: APIRoute = async ({ request }) => {
   }
 
   const { client } = auth;
-  const [dailyRes, topKanjiRes, topMissRes, fbStatusRes] = await Promise.all([
+  const [daily, kanji, misses, recent] = await Promise.all([
     client.from('v_daily_traffic').select('*'),
     client.from('v_top_kanji').select('*'),
     client.from('v_top_search_misses').select('*'),
-    client.from('feedback').select('status, category'),
+    client.from('analytics_events').select('path,referrer_host')
+      .eq('event_type', 'page_view').gte('created_at', new Date(Date.now() - 30 * 86400000).toISOString())
+      .order('created_at', { ascending: false }).limit(1000),
   ]);
-
-  const daily = dailyRes.data ?? [];
-  const totals = daily.reduce(
-    (acc, row) => ({
-      page_views: acc.page_views + Number(row.page_views || 0),
-      kanji_opens: acc.kanji_opens + Number(row.kanji_opens || 0),
-      searches: acc.searches + Number(row.searches || 0),
-      search_misses: acc.search_misses + Number(row.search_misses || 0),
-    }),
-    { page_views: 0, kanji_opens: 0, searches: 0, search_misses: 0 },
-  );
-
-  const feedbackCounts = { new: 0, reviewed: 0, fixed: 0, dismissed: 0, total: 0 };
-  for (const row of fbStatusRes.data ?? []) {
-    feedbackCounts.total += 1;
-    if (row.status in feedbackCounts) {
-      feedbackCounts[row.status as keyof typeof feedbackCounts] += 1;
-    }
+  const headers = { 'cache-control': 'no-store' };
+  if ([daily, kanji, misses, recent].some(r => r.error)) {
+    return Response.json({ error: 'Không tải được thống kê. Kiểm tra quyền đọc và các view Supabase.' },
+      { status: 500, headers });
   }
 
-  return new Response(
-    JSON.stringify({
-      email: auth.email,
-      totals,
-      daily,
-      topKanji: topKanjiRes.data ?? [],
-      topMisses: topMissRes.data ?? [],
-      feedbackCounts,
-    }),
-    {
-      status: 200,
-      headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
-    },
-  );
+  function rank(labels: string[]) {
+    const counts = new Map<string, number>();
+    for (const label of labels) counts.set(label, (counts.get(label) || 0) + 1);
+    return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 10);
+  }
+  const views = recent.data ?? [];
+  const hostname = new URL(request.url).hostname;
+  return Response.json({
+    email: auth.email,
+    daily: daily.data,
+    topKanji: kanji.data,
+    topMisses: misses.data,
+    sampleSize: views.length,
+    pages: rank(views.map(({ path }) => {
+      try { return decodeURI(path || '/'); } catch { return path; }
+    })),
+    sources: rank(views.map(({ referrer_host: host }) =>
+      host === 'internal' || host === hostname ? 'Nội bộ' : host || 'Trực tiếp / không rõ')),
+  }, { headers });
 };

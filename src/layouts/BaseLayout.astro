@@ -22,7 +22,7 @@ const {
   noindex = false,
 } = Astro.props;
 
-const siteOrigin = Astro.site?.origin ?? 'https://kanji-explorer.vercel.app';
+const siteOrigin = Astro.site!.origin;
 const canonicalUrl = new URL(canonicalPath, siteOrigin).toString();
 const ldBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 ---
@@ -62,6 +62,8 @@ const ldBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
     <link rel="canonical" href={canonicalUrl} />
     {noindex && <meta name="robots" content="noindex,nofollow" />}
 
+    <meta property="og:site_name" content="Kanji Explorer" />
+    <meta name="twitter:card" content="summary" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
@@ -83,12 +85,18 @@ const ldBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
     />
 
     {ldBlocks.map((block) => (
-      <script is:inline type="application/ld+json" set:html={JSON.stringify(block)} />
+      <script is:inline type="application/ld+json" set:html={JSON.stringify(block).replace(/</g, '\\u003c')} />
     ))}
   </head>
   <body class={bodyClass}>
     <!-- Capture the glow even when pagereveal fires during HTML parsing. -->
     <span id="horizon-transition" aria-hidden="true"></span>
     <slot />
+    <script>
+      import { trackEvent } from '@/lib/dataClient';
+      if (!document.querySelector('meta[name="robots"][content*="noindex"]')) {
+        trackEvent({ event_type: 'page_view' });
+      }
+    </script>
   </body>
 </html>

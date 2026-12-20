@@ -9,6 +9,7 @@ export const POST: APIRoute = async ({ request }) => {
   let body: Record<string, unknown>;
   try {
     body = await request.json();
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error();
   } catch {
     return new Response(JSON.stringify({ error: 'Dữ liệu JSON không hợp lệ.' }), {
       status: 400,

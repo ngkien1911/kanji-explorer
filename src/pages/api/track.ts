@@ -9,6 +9,7 @@ export const POST: APIRoute = async ({ request }) => {
   let body: Record<string, unknown>;
   try {
     body = await request.json();
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error();
   } catch {
     return new Response(JSON.stringify({ error: 'Invalid JSON' }), {
       status: 400,
@@ -37,14 +38,15 @@ export const POST: APIRoute = async ({ request }) => {
   const path = typeof body.path === 'string' ? body.path.trim().slice(0, 200) : null;
   const referrerHost = typeof body.referrer_host === 'string' ? body.referrer_host.trim().slice(0, 120) : null;
 
-  await client.from('analytics_events').insert({
+  const { error } = await client.from('analytics_events').insert({
     event_type: eventType,
     kanji_char: kanjiChar || null,
-    query: query || null,
+    query: eventType === 'search_miss' && query && !/@|\d{7}/.test(query) ? query : null,
     path: path || null,
     referrer_host: referrerHost || null,
   });
 
+  if (error) return Response.json({ ok: false }, { status: 503 });
   return new Response(JSON.stringify({ ok: true }), {
     status: 202,
     headers: { 'content-type': 'application/json' },

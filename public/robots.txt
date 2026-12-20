@@ -1,6 +1,0 @@
-User-agent: *
-Allow: /
-Disallow: /admin
-Disallow: /api/
-
-Sitemap: https://kanji-explorer-phi.vercel.app/sitemap-index.xml

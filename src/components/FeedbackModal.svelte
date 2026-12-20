@@ -26,13 +26,13 @@
   ] as const;
   let dialog: HTMLDialogElement;
   let category = $state<(typeof topics)[number]['id']>('meaning');
-  let draftFor = '';
+  let draftFor: string | undefined;
   let submission = 0;
   $effect(() => {
     if (!open) return;
     if (draftFor !== character) {
       draftFor = character;
-      category = 'meaning';
+      category = character ? 'meaning' : 'other';
       message = '';
     }
     dialog.showModal();
@@ -43,6 +43,7 @@
   let status = $state<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   function closeModal() {
+    if (submitting) return;
     submission++;
     submitting = false;
     dialog.close();
@@ -65,13 +66,14 @@
     try {
       const res = await fetch('/api/feedback', {
         method: 'POST',
+        signal: AbortSignal.timeout(15000),
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           kanji_id: kanjiId || null,
           character: character || null,
           category,
           message: trimmed,
-          page_path: window.location.pathname,
+          page_path: decodeURI(window.location.pathname),
           website,
         }),
       });
@@ -118,7 +120,7 @@
         <h2 id="feedback-title">Góp ý{#if character}<span class="sr-only"> cho chữ {character}</span>{/if}</h2>
         {#if reading}<p>Âm Hán Việt · {reading}</p>{/if}
       </div>
-      <button type="button" class="close" aria-label="Đóng góp ý" onclick={closeModal}>
+      <button type="button" disabled={submitting} class="close" aria-label="Đóng góp ý" onclick={closeModal}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
           <path d="m6 6 12 12M18 6 6 18" />
         </svg>
@@ -155,7 +157,7 @@
       <div class="modal-status {status.kind}" role="status">{status.text}</div>
     {/if}
     <footer>
-      <button type="button" class="secondary-btn" onclick={closeModal}>Đóng</button>
+      <button type="button" class="secondary-btn" disabled={submitting} onclick={closeModal}>Đóng</button>
       <button type="submit" class="primary-btn" disabled={submitting || !message.trim()}>
         {submitting ? 'Đang gửi…' : 'Gửi góp ý'}
       </button>

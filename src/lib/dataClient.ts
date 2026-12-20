@@ -105,10 +105,12 @@ export function trackEvent(payload: {
   if (typeof window === 'undefined') return;
   const body = JSON.stringify({
     ...payload,
-    path: payload.path ?? window.location.pathname,
+    path: payload.path ?? (window.location.pathname.replace(/\/$/, '') || '/'),
     referrer_host: (() => {
       try {
-        return document.referrer ? new URL(document.referrer).hostname : '';
+        if (!document.referrer) return '';
+        const host = new URL(document.referrer).hostname;
+        return host === location.hostname ? 'internal' : host;
       } catch {
         return '';
       }
@@ -117,8 +119,7 @@ export function trackEvent(payload: {
   try {
     if (navigator.sendBeacon) {
       const blob = new Blob([body], { type: 'application/json' });
-      navigator.sendBeacon('/api/track', blob);
-      return;
+      if (navigator.sendBeacon('/api/track', blob)) return;
     }
     fetch('/api/track', {
       method: 'POST',
