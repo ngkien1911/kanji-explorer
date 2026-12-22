@@ -1,4 +1,4 @@
-/* Kanji Explorer Web â€” Sumi & Washi + Horizon Glow Design System (exact v43 parity) */
+/* Kanji Explorer Web — Sumi & Horizon Glow Design System */
 
 :root {
   --ink: #0f171d;
@@ -60,21 +60,6 @@ body.app-page {
     height: 100dvh;
     overflow: hidden;
   }
-}
-
-/* Subtle architectural micro-grain overlay (~2.4% contrast, zero layout impact) */
-body.app-page::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0.024;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
-}
-
-body.app-page.theme-horizon::before {
-  opacity: 0;
 }
 
 [lang="ja"],
@@ -801,57 +786,6 @@ body.theme-horizon .app-header {
   margin: 12px 0 7px;
   padding-top: 15px;
   border-top: 1px solid var(--line);
-}
-
-.theme-choices {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  padding: 4px;
-  border-radius: 12px;
-  background: rgba(220, 229, 234, 0.69);
-  box-shadow: inset 0 1px 3px rgba(25, 41, 52, 0.08);
-  margin: 4px 0 6px;
-}
-
-.theme-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  height: 36px;
-  border-radius: 9px;
-  font: 600 13px var(--ui);
-  color: #31414b;
-  background: transparent;
-  border: 0;
-  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.theme-btn:not(.selected):hover {
-  background: rgba(255, 255, 255, 0.75);
-}
-
-.theme-btn.selected {
-  background: var(--ink);
-  color: #fff;
-  box-shadow: 0 2px 6px rgba(15, 23, 29, 0.2);
-}
-
-.theme-swatch {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  flex: none;
-  box-shadow: inset 0 0 0 1px rgba(15, 23, 29, 0.18);
-}
-
-.theme-swatch.washi {
-  background: linear-gradient(135deg, #ffffff, #d7e2e7);
-}
-
-.theme-swatch.horizon {
-  background: radial-gradient(circle at 50% 75%, #5FA6F2 0%, #8DC5FA 48%, #CBE5FE 76%, #F5F8FC 100%);
 }
 
 .keyrow {
@@ -2618,7 +2552,6 @@ body.theme-horizon .drawer {
   .word-tip,
   .track-preview,
   .stroke-counter,
-  .theme-btn,
   .horizon-bg {
     transition: none !important;
   }
@@ -2954,8 +2887,11 @@ body.theme-horizon .drawer {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  width: 100%;
   min-height: 98px;
   padding: 12px 14px;
+  text-align: left;
+  cursor: pointer;
   border-radius: 12px;
   background: linear-gradient(115deg, #fff 42%, #f5fbfa);
   border: 1px solid rgba(15, 23, 29, 0.08);
@@ -2968,12 +2904,43 @@ body.theme-horizon .drawer {
   box-shadow: 0 4px 12px rgba(15, 23, 29, 0.07);
 }
 
+.seo-word-item.speaking {
+  border-color: rgba(17, 108, 169, 0.55);
+  box-shadow: 0 0 0 2px rgba(17, 108, 169, 0.22);
+}
+
+.seo-word-audio {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  opacity: 0.48;
+  transition: opacity 0.14s, color 0.14s;
+  pointer-events: none;
+}
+
+.seo-word-audio svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.seo-word-item:hover .seo-word-audio,
+.seo-word-item:focus-visible .seo-word-audio,
+.seo-word-item.speaking .seo-word-audio {
+  opacity: 1;
+  color: var(--accent);
+}
+
 .seo-word-term {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 5px 10px;
   margin-block: auto;
+  padding-right: 24px;
 }
 
 .seo-word-term b {

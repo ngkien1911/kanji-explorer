@@ -1,8 +1,10 @@
 ---
 import BaseLayout from '@/layouts/BaseLayout.astro';
+import HorizonBackground from '@/components/HorizonBackground.svelte';
 import { getSsgData } from '@/lib/ssg';
 
 const { radicals } = getSsgData();
+const siteOrigin = Astro.site!.origin;
 const title = 'Bảng 214 Bộ thủ Khang Hy | Kanji Explorer';
 const description = 'Tra cứu đầy đủ 214 bộ thủ Khang Hy sắp theo số nét (1–17 nét), kèm âm Hán Việt, nghĩa và danh sách chữ Kanji thuộc từng bộ.';
 const byStrokes = new Map<number, typeof radicals>();
@@ -12,9 +14,29 @@ for (const r of radicals) {
   byStrokes.set(r.strokes, list);
 }
 const strokeGroups = [...byStrokes.entries()].sort((a, b) => a[0] - b[0]);
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: 'Bảng 214 Bộ thủ Khang Hy',
+    url: new URL('/bo-thu', siteOrigin).href,
+    description,
+    inLanguage: 'vi',
+    isPartOf: { '@id': new URL('/#website', siteOrigin).href },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Trang chủ', item: siteOrigin },
+      { '@type': 'ListItem', position: 2, name: '214 Bộ thủ', item: new URL('/bo-thu', siteOrigin).href },
+    ],
+  },
+];
 ---
 
-<BaseLayout {title} {description} canonicalPath="/bo-thu">
+<BaseLayout bodyClass="kanji-page theme-horizon" {title} {description} canonicalPath="/bo-thu" {jsonLd}>
+  <HorizonBackground client:load level={0} usePreferences />
   <header class="seo-header">
     <a class="brand" href="/"><b class="brand-mark">字</b><span>Kanji Explorer</span></a>
     <nav class="seo-nav">

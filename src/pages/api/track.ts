@@ -1,21 +1,39 @@
 import type { APIRoute } from 'astro';
+import { checkRateLimit, getClientIp, isAllowedOrigin, readJsonObject } from '@/lib/apiGuard';
 import { createAnonServerClient } from '@/lib/supabase';
 
 export const prerender = false;
 
 const VALID_EVENTS = new Set(['page_view', 'kanji_open', 'search', 'search_miss']);
 
-export const POST: APIRoute = async ({ request }) => {
-  let body: Record<string, unknown>;
-  try {
-    body = await request.json();
-    if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error();
-  } catch {
-    return new Response(JSON.stringify({ error: 'Invalid JSON' }), {
-      status: 400,
+export const POST: APIRoute = async ({ request, url }) => {
+  if (!isAllowedOrigin(request, url)) {
+    return new Response(JSON.stringify({ error: 'Forbidden' }), {
+      status: 403,
       headers: { 'content-type': 'application/json' },
     });
   }
+
+  const rate = checkRateLimit('track', getClientIp(request), 120, 60_000);
+  if (!rate.ok) {
+    return new Response(JSON.stringify({ ok: false }), {
+      status: 429,
+      headers: {
+        'content-type': 'application/json',
+        'retry-after': String(rate.retryAfterSec),
+      },
+    });
+  }
+
+  const parsed = await readJsonObject(request, 2048);
+  if (!parsed.ok) {
+    const error = parsed.status === 413 ? 'Payload too large' : 'Invalid JSON';
+    return new Response(JSON.stringify({ error }), {
+      status: parsed.status,
+      headers: { 'content-type': 'application/json' },
+    });
+  }
+  const body = parsed.data;
 
   const eventType = typeof body.event_type === 'string' ? body.event_type : '';
   if (!VALID_EVENTS.has(eventType)) {

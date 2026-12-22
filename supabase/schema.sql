@@ -11,9 +11,10 @@ create table if not exists private.admins (
   email text primary key
 );
 
-insert into private.admins (email)
-values ('ngkien1911@gmail.com')
-on conflict (email) do nothing;
+-- Thêm email quản trị của bạn vào bảng này trước khi dùng trang /admin:
+-- insert into private.admins (email)
+-- values ('admin@example.com')
+-- on conflict (email) do nothing;
 
 create or replace function private.is_admin()
 returns boolean
@@ -162,3 +163,11 @@ limit 20;
 
 revoke all on public.v_daily_traffic, public.v_top_kanji, public.v_top_search_misses from public, anon;
 grant select on public.v_daily_traffic, public.v_top_kanji, public.v_top_search_misses to authenticated;
+
+-- 6. (Tùy chọn) Tự động dọn dữ liệu analytics_events cũ hơn 90 ngày bằng pg_cron hoặc lịch chạy thủ công:
+-- create extension if not exists pg_cron;
+-- select cron.schedule(
+--   'prune-analytics-events-90d',
+--   '0 3 * * *',
+--   $$delete from public.analytics_events where created_at < now() - interval '90 days'$$
+-- );

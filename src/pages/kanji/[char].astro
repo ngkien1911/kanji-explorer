@@ -12,6 +12,7 @@ import {
   JLPT_COLORS,
   cleanReadings,
   gradeLabel,
+  gradeSlug,
   kanjiHref,
   readingLabel,
   readingList,
@@ -137,7 +138,9 @@ const jsonLd = [
                 WaniKani {item.w}
               </a>
             )}
-            {gradeLabel(item.g) && <span class="seo-badge">{gradeLabel(item.g)}</span>}
+            {item.g && gradeLabel(item.g) && (
+              <a class="seo-badge" href={`/lop/${gradeSlug(item.g)}`}>{gradeLabel(item.g)}</a>
+            )}
             <span class="seo-badge">{item.n} nét</span>
           </div>
 
@@ -166,13 +169,35 @@ const jsonLd = [
           {cleanReadings(item.o).length > 0 && (
             <div class="reading-line">
               <strong style="font-size:12px;color:var(--muted);min-width:52px;align-self:center">Âm On</strong>
-              {cleanReadings(item.o).map((r) => <span class="reading-pill on" lang="ja">{r}</span>)}
+              {cleanReadings(item.o).map((r) => (
+                <button
+                  type="button"
+                  class="reading-pill on"
+                  lang="ja"
+                  data-speak={r}
+                  title="Nhấn để nghe phát âm"
+                  aria-label={`Nghe phát âm âm On ${r}`}
+                >
+                  {r}
+                </button>
+              ))}
             </div>
           )}
           {cleanReadings(item.u).length > 0 && (
             <div class="reading-line">
               <strong style="font-size:12px;color:var(--muted);min-width:52px;align-self:center">Âm Kun</strong>
-              {cleanReadings(item.u).map((r) => <span class="reading-pill kun" lang="ja">{r}</span>)}
+              {cleanReadings(item.u).map((r) => (
+                <button
+                  type="button"
+                  class="reading-pill kun"
+                  lang="ja"
+                  data-speak={r}
+                  title="Nhấn để nghe phát âm"
+                  aria-label={`Nghe phát âm âm Kun ${r}`}
+                >
+                  {r}
+                </button>
+              ))}
             </div>
           )}
         </div>
@@ -202,13 +227,25 @@ const jsonLd = [
           {item.words.map((w) => {
             const dotColor = w.kind === 'on' ? '#6ba8ff' : w.kind === 'kun' ? '#4fd1b5' : '';
             return (
-              <div class="seo-word-item" tabindex="0">
+              <button
+                type="button"
+                class="seo-word-item"
+                data-speak={w.reading || w.word}
+                title="Nhấn để nghe phát âm"
+                aria-label={`Nghe phát âm ${[w.word, w.reading, vocabularyMeaning(w.meaning)].filter(Boolean).join(' · ')}`}
+              >
                 {w.reading && (
                   <span class="word-tip seo-word-tip" aria-hidden="true">
                     {dotColor && <i style={`--tip-dot:${dotColor}`}></i>}
                     {w.reading}
                   </span>
                 )}
+                <span class="seo-word-audio" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M13 4.863c0-1.158-1.367-1.787-2.25-1.036L6.86 7.136a1.5 1.5 0 0 1-.973.357H4.5A2.5 2.5 0 0 0 2 10v4a2.5 2.5 0 0 0 2.5 2.5h1.387c.357 0 .703.128.973.357l3.89 3.309c.883.751 2.25.122 2.25-1.036z" />
+                    <path d="M16.5 8.5a5 5 0 0 1 0 7m2.8-9.5a8.5 8.5 0 0 1 0 12" />
+                  </svg>
+                </span>
                 <div class="seo-word-term" lang="ja">
                   <b>{Array.from(w.word).map(ch => ch === item.k ? <mark>{ch}</mark> : ch)}</b>
                   <span class="seo-word-reading">{w.reading}</span>
@@ -224,7 +261,7 @@ const jsonLd = [
                     </span>
                   )}
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>
@@ -336,6 +373,25 @@ const jsonLd = [
           });
         });
       })();
+    </script>
+    <script>
+      import { speakJapanese } from '@/lib/speech';
+
+      let activeBtn: HTMLElement | null = null;
+      document.addEventListener('click', (e) => {
+        const target = e.target as Element | null;
+        const btn = target?.closest<HTMLElement>('[data-speak]');
+        if (!btn) return;
+        const text = btn.getAttribute('data-speak') || '';
+        if (!text) return;
+        if (activeBtn && activeBtn !== btn) activeBtn.classList.remove('speaking');
+        activeBtn = btn;
+        btn.classList.add('speaking');
+        speakJapanese(text, () => {
+          btn.classList.remove('speaking');
+          if (activeBtn === btn) activeBtn = null;
+        });
+      });
     </script>
   </main>
 

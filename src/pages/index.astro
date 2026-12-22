@@ -13,7 +13,7 @@ const jsonLd = {
   description: 'Từ điển và công cụ khám phá 2.383 chữ Kanji tiếng Nhật theo âm Hán Việt, JLPT N5–N1, WaniKani 1–60 và lớp học Nhật Bản.',
   potentialAction: {
     '@type': 'SearchAction',
-    target: `${siteOrigin}/?kanji={search_term_string}`,
+    target: `${siteOrigin}/?q={search_term_string}`,
     'query-input': 'required name=search_term_string',
   },
 };
@@ -23,7 +23,7 @@ const jsonLd = {
   title="Kanji Explorer · Tra cứu 2.383 Kanji Hán Việt, JLPT & WaniKani"
   description="Từ điển Kanji tiếng Việt mở, nhẹ và nhanh: tra cứu 2.383 chữ Hán theo âm Hán Việt, nghĩa, JLPT N5–N1, WaniKani 1–60, thứ tự nét viết KanjiVG và 10.425 từ vựng."
   canonicalPath="/"
-  bodyClass="app-page"
+  bodyClass="app-page theme-horizon"
   jsonLd={jsonLd}
 >
   <KanjiExplorer client:load />

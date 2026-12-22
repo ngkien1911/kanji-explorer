@@ -1,21 +1,39 @@
 import type { APIRoute } from 'astro';
+import { checkRateLimit, getClientIp, isAllowedOrigin, readJsonObject } from '@/lib/apiGuard';
 import { createAnonServerClient } from '@/lib/supabase';
 
 export const prerender = false;
 
 const VALID_CATEGORIES = new Set(['hanviet', 'meaning', 'level', 'vocab', 'other']);
 
-export const POST: APIRoute = async ({ request }) => {
-  let body: Record<string, unknown>;
-  try {
-    body = await request.json();
-    if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error();
-  } catch {
-    return new Response(JSON.stringify({ error: 'Dữ liệu JSON không hợp lệ.' }), {
-      status: 400,
+export const POST: APIRoute = async ({ request, url }) => {
+  if (!isAllowedOrigin(request, url)) {
+    return new Response(JSON.stringify({ error: 'Nguồn gửi yêu cầu không hợp lệ.' }), {
+      status: 403,
       headers: { 'content-type': 'application/json' },
     });
   }
+
+  const rate = checkRateLimit('feedback', getClientIp(request), 8, 60_000);
+  if (!rate.ok) {
+    return new Response(JSON.stringify({ error: 'Bạn gửi góp ý quá nhanh. Vui lòng thử lại sau ít phút.' }), {
+      status: 429,
+      headers: {
+        'content-type': 'application/json',
+        'retry-after': String(rate.retryAfterSec),
+      },
+    });
+  }
+
+  const parsed = await readJsonObject(request, 8192);
+  if (!parsed.ok) {
+    const error = parsed.status === 413 ? 'Nội dung gửi lên quá lớn.' : 'Dữ liệu JSON không hợp lệ.';
+    return new Response(JSON.stringify({ error }), {
+      status: parsed.status,
+      headers: { 'content-type': 'application/json' },
+    });
+  }
+  const body = parsed.data;
 
   // Honeypot anti-spam trap: silently accept bot submissions
   if (typeof body.website === 'string' && body.website.trim().length > 0) {

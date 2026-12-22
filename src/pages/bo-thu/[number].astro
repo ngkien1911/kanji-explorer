@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '@/layouts/BaseLayout.astro';
+import HorizonBackground from '@/components/HorizonBackground.svelte';
 import { getSsgData } from '@/lib/ssg';
 import { JLPT_COLORS, kanjiHref, readingLabel } from '@/lib/format';
 import type { SsgRadical } from '@/lib/types';
@@ -19,11 +20,36 @@ interface Props {
 const { radical } = Astro.props;
 const { kanji } = getSsgData();
 const byChar = new Map(kanji.map((k) => [k.k, k]));
+const siteOrigin = Astro.site!.origin;
+const pagePath = `/bo-thu/${radical.number}`;
+const pageUrl = new URL(pagePath, siteOrigin).href;
 const title = `Bộ thủ ${radical.character} (${radical.hanviet}) #${radical.number} | Kanji Explorer`;
 const description = `Bộ thủ #${radical.number} ${radical.character} (${radical.hanviet}): ${radical.meaning}. ${radical.strokes} nét, gồm ${radical.total} chữ Kanji trong kho Kanji Explorer.`;
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'DefinedTerm',
+    name: `Bộ thủ ${radical.character} (${radical.hanviet})`,
+    '@id': `${pageUrl}#term`,
+    url: pageUrl,
+    termCode: `R-${radical.number}`,
+    description,
+    inDefinedTermSet: new URL('/bo-thu', siteOrigin).href,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Trang chủ', item: siteOrigin },
+      { '@type': 'ListItem', position: 2, name: '214 Bộ thủ', item: new URL('/bo-thu', siteOrigin).href },
+      { '@type': 'ListItem', position: 3, name: `${radical.character} (${radical.hanviet})`, item: pageUrl },
+    ],
+  },
+];
 ---
 
-<BaseLayout {title} {description} canonicalPath={`/bo-thu/${radical.number}`}>
+<BaseLayout bodyClass="kanji-page theme-horizon" {title} {description} canonicalPath={pagePath} {jsonLd}>
+  <HorizonBackground client:load level={0} usePreferences />
   <header class="seo-header">
     <a class="brand" href="/"><b class="brand-mark">字</b><span>Kanji Explorer</span></a>
     <nav class="seo-nav">

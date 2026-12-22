@@ -1,12 +1,15 @@
 ---
 import BaseLayout from '@/layouts/BaseLayout.astro';
+import HorizonBackground from '@/components/HorizonBackground.svelte';
 ---
 
 <BaseLayout
+  bodyClass="kanji-page theme-horizon"
   title="Nguồn dữ liệu & Giấy phép | Kanji Explorer"
   description="Ghi công và giấy phép cho toàn bộ nguồn dữ liệu mở sử dụng trong Kanji Explorer Web."
   canonicalPath="/credits"
 >
+  <HorizonBackground client:load level={0} usePreferences />
   <header class="seo-header">
     <a class="brand" href="/"><b class="brand-mark">字</b><span>Kanji Explorer</span></a>
     <nav class="seo-nav">

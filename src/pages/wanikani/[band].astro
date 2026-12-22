@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '@/layouts/BaseLayout.astro';
+import HorizonBackground from '@/components/HorizonBackground.svelte';
 import { getSsgData } from '@/lib/ssg';
 import { JLPT_COLORS, WK_BANDS, kanjiHref, readingLabel, wkBandSlug } from '@/lib/format';
 import type { SsgKanji } from '@/lib/types';
@@ -29,11 +30,35 @@ interface Props {
 }
 
 const { band, label, items } = Astro.props;
+const slug = wkBandSlug(band);
+const pagePath = `/wanikani/${slug}`;
+const siteOrigin = Astro.site!.origin;
 const title = `Kanji WaniKani ${label} (${items.length} chữ) | Kanji Explorer`;
 const description = `Danh sách ${items.length} chữ Kanji thuộc nhóm WaniKani ${label}, kèm âm Hán Việt, cấp JLPT và thứ tự nét viết.`;
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'DefinedTermSet',
+    name: `Kanji WaniKani ${label}`,
+    url: new URL(pagePath, siteOrigin).href,
+    description,
+    inLanguage: 'vi',
+    isPartOf: { '@id': new URL('/#website', siteOrigin).href },
+    hasDefinedTerm: items.map((k) => ({ '@id': new URL(`${kanjiHref(k.k)}#term`, siteOrigin).href })),
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Trang chủ', item: siteOrigin },
+      { '@type': 'ListItem', position: 2, name: `WaniKani ${label}`, item: new URL(pagePath, siteOrigin).href },
+    ],
+  },
+];
 ---
 
-<BaseLayout {title} {description} canonicalPath={`/wanikani/${wkBandSlug(band)}`}>
+<BaseLayout bodyClass="kanji-page theme-horizon" {title} {description} canonicalPath={pagePath} {jsonLd}>
+  <HorizonBackground client:load level={0} usePreferences />
   <header class="seo-header">
     <a class="brand" href="/"><b class="brand-mark">字</b><span>Kanji Explorer</span></a>
     <nav class="seo-nav">
@@ -52,7 +77,7 @@ const description = `Danh sách ${items.length} chữ Kanji thuộc nhóm WaniKa
     <section class="seo-card">
       <h1 style="margin:0 0 8px;font-size:32px">Kanji WaniKani {label} · {items.length} chữ</h1>
       <p style="margin:0 0 18px;color:var(--muted)">{description}</p>
-      <a class="primary-btn" href="/?scale=wk">Mở hệ WaniKani trong lưới tương tác</a>
+      <a class="primary-btn" href={`/?scale=wk&wk=${slug}`}>Mở hệ WaniKani trong lưới tương tác</a>
     </section>
 
     <section class="seo-card">

@@ -20,7 +20,11 @@ export default defineConfig({
         if (url.pathname !== '/') url.pathname = url.pathname.replace(/\/$/, '');
         return { ...item, url: url.href };
       },
-      filter: (page) => !page.includes('/data/') && !page.includes('/admin') && !page.includes('/api/'),
+      filter: (page) =>
+        !page.includes('/data/') &&
+        !page.includes('/admin') &&
+        !page.includes('/api/') &&
+        !page.includes('/404'),
     }),
   ],
   server: {

@@ -20,6 +20,7 @@
   } from '@/lib/format';
   import NeighborGrid from './NeighborGrid.svelte';
   import { componentStrokePaths } from '@/lib/componentStrokes';
+  import { speakJapanese } from '@/lib/speech';
   import StrokePlayer from './StrokePlayer.svelte';
 
   interface Props {
@@ -68,7 +69,7 @@
   let panelLenis: Lenis | null = null;
   let tickerAttached = false;
   let speakingKey = $state<string | null>(null);
-  let speakTimer = 0;
+  let cancelSpeech: (() => void) | null = null;
 
   const chips = $derived(detail?.chips ?? []);
 
@@ -236,41 +237,17 @@
   });
 
   onDestroy(() => {
-    window.clearTimeout(speakTimer);
+    cancelSpeech?.();
+    cancelSpeech = null;
     destroyLenis();
   });
 
   function speakJa(text: string, key: string) {
     if (!text) return;
-    window.clearTimeout(speakTimer);
     speakingKey = key;
-    if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
-      speakTimer = window.setTimeout(() => {
-        if (speakingKey === key) speakingKey = null;
-      }, 500);
-      return;
-    }
-    try {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text.replace(/[.-]/g, ''));
-      u.lang = 'ja-JP';
-      u.rate = 0.92;
-      const voices = window.speechSynthesis.getVoices?.() || [];
-      const jaVoice = voices.find((v) => v.lang?.toLowerCase().startsWith('ja'));
-      if (jaVoice) u.voice = jaVoice;
-      const done = () => {
-        if (speakingKey === key) speakingKey = null;
-        window.clearTimeout(speakTimer);
-      };
-      u.onend = done;
-      u.onerror = done;
-      speakTimer = window.setTimeout(done, 2600);
-      window.speechSynthesis.speak(u);
-    } catch {
-      speakTimer = window.setTimeout(() => {
-        if (speakingKey === key) speakingKey = null;
-      }, 500);
-    }
+    cancelSpeech = speakJapanese(text, () => {
+      if (speakingKey === key) speakingKey = null;
+    });
   }
 
   function handleStrokeHover(strokeNum: number | null) {

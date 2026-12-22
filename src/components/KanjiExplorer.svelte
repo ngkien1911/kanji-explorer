@@ -24,18 +24,28 @@
     SCALE_CHOICES,
     WK_BANDS,
     gradeLabel,
+    gradeSlug,
     readingLabel,
     readingList,
+    wkBandSlug,
   } from '@/lib/format';
   import {
     PAGE_SIZE,
     buildKanjiMeaningsMap,
+    buildKanjiReadingsMap,
     buildWordIndex,
     cleanText,
+    hasHan,
+    hasKana,
+    kataToHira,
     matchFilters,
     matchVocabLevel,
     normVi,
+    parseGradeParam,
+    parseWkParam,
+    romajiToHiragana,
     scoreField,
+    scoreReading,
     sortByScale,
     type SearchWordIndex,
   } from '@/lib/search';
@@ -43,7 +53,6 @@
   import KanjiDrawer from './KanjiDrawer.svelte';
   import FeedbackModal from './FeedbackModal.svelte';
 
-  const THEME_KEY = 'ke_web_theme';
   const MOTION_KEY = 'ke_web_horizon_motion';
   const JLPT_BG_KEY = 'ke_web_horizon_jlpt';
 
@@ -75,7 +84,6 @@
   let menuTip = $state(180);
   let showBars = $state(true);
   let showHanViet = $state(true);
-  let bgTheme = $state<'washi' | 'horizon'>('washi');
   let horizonMotion = $state(true);
   let horizonJlpt = $state(true);
 
@@ -386,8 +394,9 @@
   // Derived filtered results
   const allKanji = $derived(indexData?.kanji ?? []);
 
-  // Build the Vietnamese search index only when a meaning query reads it.
+  // Build the Vietnamese search index and reading index from allKanji.
   const kanjiMeanings = $derived(buildKanjiMeaningsMap(allKanji));
+  const kanjiReadings = $derived(buildKanjiReadingsMap(allKanji));
 
   const searchResult = $derived.by(() => {
     const key = query.trim().toLowerCase().normalize('NFC');
@@ -402,28 +411,56 @@
     }
 
     if (mode === 'kanji') {
-      const letters = [...new Set([...key].filter((c) => /\p{Script=Han}/u.test(c)))];
-      const known = letters.map((c) => byChar.get(c)).filter((x): x is KanjiIndexItem => Boolean(x));
-      const chars = known.filter(permit);
-      const missing = letters.filter((c) => !byChar.has(c));
-      const notes: string[] = [];
-      if (missing.length) notes.push(`Chưa có trong dữ liệu · ${missing.join(' ')}`);
-      if (known.length > chars.length) notes.push(`${known.length - chars.length} chữ bị ẩn bởi bộ lọc`);
-      if (!letters.length) notes.push('Nhập một hoặc nhiều chữ Kanji. Để tìm tiếng Việt, chọn Nghĩa.');
-      return { chars, words: [] as number[], notes };
+      if (hasHan(key)) {
+        const letters = [...new Set([...key].filter((c) => /\p{Script=Han}/u.test(c)))];
+        const known = letters.map((c) => byChar.get(c)).filter((x): x is KanjiIndexItem => Boolean(x));
+        const chars = known.filter(permit);
+        const missing = letters.filter((c) => !byChar.has(c));
+        const notes: string[] = [];
+        if (missing.length) notes.push(`Chưa có trong dữ liệu · ${missing.join(' ')}`);
+        if (known.length > chars.length) notes.push(`${known.length - chars.length} chữ bị ẩn bởi bộ lọc`);
+        return { chars, words: [] as number[], notes };
+      }
+      if (hasKana(key)) {
+        const kanaTerm = kataToHira(key.replace(/[\s・.-]+/g, ''));
+        const ranks = new Map<string, number>();
+        for (const d of allKanji) {
+          if (!permit(d)) continue;
+          const s = scoreReading(kanjiReadings.get(d.k) ?? [], kanaTerm, false);
+          if (Number.isFinite(s)) ranks.set(d.k, s);
+        }
+        const chars = allKanji
+          .filter((d) => ranks.has(d.k))
+          .sort((a, b) => (ranks.get(a.k) ?? 99) - (ranks.get(b.k) ?? 99) || sortByScale(a, b, scale));
+        const notes = chars.length ? [] : [`Không tìm thấy Kanji có âm đọc “${key}”`];
+        return { chars, words: [] as number[], notes };
+      }
+      return {
+        chars: [] as KanjiIndexItem[],
+        words: [] as number[],
+        notes: ['Nhập chữ Kanji hoặc Kana (hiragana/katakana). Để tìm nghĩa, Hán Việt hoặc romaji, chọn Nghĩa.'],
+      };
     }
 
     const term = cleanText(key);
-    if (!term) return { chars: [] as KanjiIndexItem[], words: [] as number[], notes: [] as string[] };
+    const isKanaInput = hasKana(key);
+    const kanaTerm = isKanaInput ? kataToHira(key.replace(/[\s・.-]+/g, '')) : romajiToHiragana(key);
+    const isRomaji = !isKanaInput;
+    if (!term && !kanaTerm) return { chars: [] as KanjiIndexItem[], words: [] as number[], notes: [] as string[] };
     const plain = term === normVi(term);
     const ranks = new Map<string, number>();
 
     for (const d of allKanji) {
       if (!permit(d)) continue;
-      const fields = kanjiMeanings.get(d.k) ?? [];
       let best = Infinity;
-      for (const f of fields) {
-        best = Math.min(best, scoreField(f, term, plain));
+      if (term) {
+        const fields = kanjiMeanings.get(d.k) ?? [];
+        for (const f of fields) {
+          best = Math.min(best, scoreField(f, term, plain));
+        }
+      }
+      if (kanaTerm) {
+        best = Math.min(best, scoreReading(kanjiReadings.get(d.k) ?? [], kanaTerm, isRomaji));
       }
       if (Number.isFinite(best)) ranks.set(d.k, best);
     }
@@ -435,16 +472,28 @@
     const buckets: number[][] = Array.from({ length: 12 }, () => []);
     if (wordIndex && lexData) {
       for (let i = 0; i < wordIndex.length; i++) {
-        const fields = wordIndex[i].fields;
-        if (!fields.length) continue;
-        let s = scoreField(fields[0], term, plain);
-        if (!Number.isFinite(s)) {
-          for (let j = 1; j < fields.length; j++) {
-            s = Math.min(s, 6 + scoreField(fields[j], term, plain));
+        const entry = wordIndex[i];
+        const fields = entry.fields;
+        let s = Infinity;
+        if (term && fields.length) {
+          s = scoreField(fields[0], term, plain);
+          if (!Number.isFinite(s)) {
+            for (let j = 1; j < fields.length; j++) {
+              s = Math.min(s, 6 + scoreField(fields[j], term, plain));
+            }
           }
         }
+        if (kanaTerm && entry.readingHira) {
+          const rs =
+            entry.readingHira === kanaTerm
+              ? (isRomaji ? 1 : 0)
+              : (!isRomaji || kanaTerm.length >= 2) && entry.readingHira.startsWith(kanaTerm)
+                ? (isRomaji ? 3 : 2)
+                : Infinity;
+          s = Math.min(s, rs);
+        }
         if (Number.isFinite(s) && matchVocabLevel(lexData[i][4], scale, lvl)) {
-          buckets[s].push(i);
+          buckets[Math.max(0, Math.min(11, Math.trunc(s)))].push(i);
         }
       }
     }
@@ -468,7 +517,7 @@
   const filterActive = $derived(scale !== 'jlpt' || lvl !== 0 || wkFilter !== 0 || gradeFilter !== 0);
 
   const dominantLevel = $derived.by(() => {
-    if (!horizonJlpt || bgTheme !== 'horizon') return 0;
+    if (!horizonJlpt) return 0;
     const counts = new Map<number, number>();
     for (const d of visibleChars) {
       counts.set(d.l, (counts.get(d.l) ?? 0) + 1);
@@ -528,11 +577,10 @@
     return () => window.clearTimeout(timer);
   });
 
-  // Sync body classes for theme and display switches
+  // Sync body classes for display switches
   $effect(() => {
     document.body.classList.toggle('plain', !showBars);
     document.body.classList.toggle('nohan', !showHanViet);
-    document.body.classList.toggle('theme-horizon', bgTheme === 'horizon');
   });
 
   // Keep the transition color current when returning to a cached grid.
@@ -540,6 +588,28 @@
     if (!indexData) return;
     const level = selectedKanji?.l || (scale === 'jlpt' ? lvl : 0);
     document.documentElement.dataset.transitionLevel = String(level);
+  });
+
+  // Synchronize filter, search, pagination, and open Kanji state to URL query parameters.
+  $effect(() => {
+    if (!indexData) return;
+    const params = new URLSearchParams();
+    if (scale !== 'jlpt') params.set('scale', scale);
+    if (scale === 'jlpt' && lvl > 0) params.set('level', `N${lvl}`);
+    if (scale === 'wk' && wkFilter > 0) params.set('wk', wkBandSlug(wkFilter));
+    if (scale === 'grade' && gradeFilter > 0) params.set('grade', gradeSlug(gradeFilter));
+    const trimmedQuery = query.trim();
+    if (trimmedQuery) {
+      params.set('q', trimmedQuery);
+      if (mode === 'meaning') params.set('mode', 'meaning');
+    }
+    if (selectedChar) params.set('kanji', selectedChar);
+    if (!browsingMeaning && !selectedChar && page > 0) params.set('page', String(page + 1));
+
+    const nextSearch = params.toString() ? `?${params.toString()}` : '';
+    if (nextSearch !== window.location.search) {
+      window.history.replaceState(null, '', `${window.location.pathname}${nextSearch}${window.location.hash}`);
+    }
   });
 
   async function ensureLexLoaded() {
@@ -824,11 +894,6 @@
     else document.documentElement.requestFullscreen().catch(() => {});
   }
 
-  function persistTheme(next: 'washi' | 'horizon') {
-    bgTheme = next;
-    try { localStorage.setItem(THEME_KEY, next); } catch {}
-  }
-
   function persistMotion(next: boolean) {
     horizonMotion = next;
     try { localStorage.setItem(MOTION_KEY, next ? '1' : '0'); } catch {}
@@ -841,16 +906,19 @@
 
   onMount(() => {
     try {
-      const t = localStorage.getItem(THEME_KEY);
-      if (t === 'horizon' || t === 'washi') bgTheme = t;
       if (localStorage.getItem(MOTION_KEY) === '0') horizonMotion = false;
       if (localStorage.getItem(JLPT_BG_KEY) === '0') horizonJlpt = false;
     } catch {}
 
     const sp = new URLSearchParams(window.location.search);
     const kParam = sp.get('kanji');
+    const qParam = sp.get('q');
+    const mParam = sp.get('mode');
     const sParam = sp.get('scale');
     const lvParam = sp.get('level');
+    const wkParam = sp.get('wk');
+    const grParam = sp.get('grade');
+    const pgParam = sp.get('page');
 
     const preloadPromise = kParam
       ? Promise.all([
@@ -862,7 +930,7 @@
 
     if (!kParam) {
       warmMeta();
-      if (!sParam && !lvParam) void warmGridPage(0);
+      if (!qParam && !sParam && !lvParam && !wkParam && !grParam && !pgParam) void warmGridPage(0);
     }
 
     preloadPromise
@@ -871,15 +939,36 @@
         for (const d of payload.kanji) map.set(d.k, d);
 
         if (sParam === 'jlpt' || sParam === 'wk' || sParam === 'grade') scale = sParam;
+        const parsedWk = parseWkParam(wkParam);
+        const parsedGrade = parseGradeParam(grParam);
         if (lvParam && /^N[1-5]$/i.test(lvParam)) {
           scale = 'jlpt';
           lvl = Number(lvParam[1]);
+        } else if (parsedWk) {
+          scale = 'wk';
+          wkFilter = parsedWk;
+        } else if (parsedGrade) {
+          scale = 'grade';
+          gradeFilter = parsedGrade;
         }
+
+        const isDirectKanji = Boolean(kParam && map.has(kParam));
+        const initialQuery = qParam?.trim() || (!isDirectKanji && kParam?.trim() ? kParam.trim() : '');
 
         // Apply index + preloaded kanji detail together so deep links render in one smooth frame
         byChar = map;
         if (preMeta) compMeta = preMeta;
-        if (kParam && map.has(kParam)) {
+        if (initialQuery) {
+          const initialMode: 'kanji' | 'meaning' =
+            mParam === 'kanji' || mParam === 'meaning'
+              ? mParam
+              : (hasHan(initialQuery) ? 'kanji' : 'meaning');
+          mode = initialMode;
+          query = initialQuery;
+          if (initialMode === 'meaning') void ensureLexLoaded();
+        }
+
+        if (isDirectKanji && kParam) {
           const permit = (d: KanjiIndexItem) => matchFilters(d, scale, lvl, wkFilter, gradeFilter);
           const sorted = [...payload.kanji].filter(permit).sort((a, b) => sortByScale(a, b, scale));
           const idx = sorted.findIndex((d) => d.k === kParam);
@@ -889,9 +978,18 @@
           indexData = payload;
           trackEvent({ event_type: 'kanji_open', kanji_char: kParam });
         } else {
+          if (pgParam && !initialQuery) {
+            const permit = (d: KanjiIndexItem) => matchFilters(d, scale, lvl, wkFilter, gradeFilter);
+            const total = payload.kanji.filter(permit).length;
+            const maxPage = Math.max(0, Math.ceil(total / PAGE_SIZE) - 1);
+            const req = Number(pgParam);
+            if (Number.isFinite(req) && req >= 1) {
+              page = Math.min(maxPage, Math.max(0, Math.trunc(req) - 1));
+            }
+          }
           indexData = payload;
           await tick();
-          runHeroIntro();
+          if (!initialQuery) runHeroIntro();
         }
 
       })
@@ -938,7 +1036,7 @@
   });
 </script>
 
-<HorizonBackground level={dominantLevel} motion={bgTheme === 'horizon' && horizonMotion} />
+<HorizonBackground level={dominantLevel} motion={horizonMotion} />
 
 <header class="app-header">
   <a class="brand" href="/">
@@ -964,7 +1062,7 @@
           oninput={resetSearchPage}
           autocomplete="off"
           spellcheck="false"
-          placeholder={mode === 'kanji' ? 'Tìm Kanji, ví dụ 日 本 人' : 'Tìm nghĩa hoặc âm Hán Việt'}
+          placeholder={mode === 'kanji' ? 'Tìm Kanji, ví dụ 日 本 人' : 'Tìm nghĩa, Hán Việt, âm On/Kun…'}
           aria-label={mode === 'kanji' ? 'Tìm Kanji' : 'Tìm theo nghĩa'}
           aria-keyshortcuts="/"
         />
@@ -1117,26 +1215,18 @@
         <span class="toggle"><input type="checkbox" bind:checked={showHanViet} /><i></i></span>
       </label>
 
-      <div class="menu-section-title">Giao diện nền</div>
-      <div class="theme-choices" role="radiogroup" aria-label="Chọn giao diện nền">
-        <button type="button" class="theme-btn" class:selected={bgTheme === 'washi'} onclick={() => persistTheme('washi')}>
-          <i class="theme-swatch washi"></i>Washi
-        </button>
-        <button type="button" class="theme-btn" class:selected={bgTheme === 'horizon'} onclick={() => persistTheme('horizon')}>
-          <i class="theme-swatch horizon"></i>Horizon Glow
-        </button>
-      </div>
-      <label class="setting-row" class:disabled={bgTheme !== 'horizon'}>
+      <div class="menu-section-title">Nền Horizon Glow</div>
+      <label class="setting-row">
         <span>Chuyển động nền</span>
         <span class="toggle">
-          <input type="checkbox" checked={horizonMotion} disabled={bgTheme !== 'horizon'} onchange={(e) => persistMotion((e.target as HTMLInputElement).checked)} />
+          <input type="checkbox" checked={horizonMotion} onchange={(e) => persistMotion((e.target as HTMLInputElement).checked)} />
           <i></i>
         </span>
       </label>
-      <label class="setting-row" class:disabled={bgTheme !== 'horizon'}>
+      <label class="setting-row">
         <span>Đổi màu theo JLPT</span>
         <span class="toggle">
-          <input type="checkbox" checked={horizonJlpt} disabled={bgTheme !== 'horizon'} onchange={(e) => persistJlptBg((e.target as HTMLInputElement).checked)} />
+          <input type="checkbox" checked={horizonJlpt} onchange={(e) => persistJlptBg((e.target as HTMLInputElement).checked)} />
           <i></i>
         </span>
       </label>

@@ -37,10 +37,9 @@ export function createServiceClient(): SupabaseClient | null {
 }
 
 export function createAnonServerClient(): SupabaseClient | null {
-  const { url, anonKey, serviceKey } = getServerSupabaseConfig();
-  const key = serviceKey || anonKey;
-  if (!url || !key) return null;
-  return createClient(url, key, {
+  const { url, anonKey } = getServerSupabaseConfig();
+  if (!url || !anonKey) return null;
+  return createClient(url, anonKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }
