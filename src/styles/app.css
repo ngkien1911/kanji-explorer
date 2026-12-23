@@ -614,89 +614,6 @@ body.theme-horizon .app-header {
   color: var(--ink);
 }
 
-.choices {
-  display: grid;
-  gap: 6px;
-}
-
-.choices.scales {
-  grid-template-columns: repeat(3, 1fr);
-  background: rgba(220, 229, 234, 0.69);
-  padding: 4px;
-  border-radius: 12px;
-  box-shadow: inset 0 1px 3px rgba(25, 41, 52, 0.08);
-  gap: 3px;
-}
-
-.choices.levels {
-  grid-template-columns: repeat(6, 1fr);
-}
-
-.choices.wk-bands {
-  grid-template-columns: repeat(4, 1fr);
-}
-
-.choices.grades {
-  grid-template-columns: repeat(5, 1fr);
-}
-
-.choice-btn {
-  position: relative;
-  height: 36px;
-  border-radius: 9px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  font: 600 13px/1 var(--ui);
-  color: #31414b;
-  background: var(--field);
-  box-shadow: var(--edge);
-  transition: background-color 0.14s, color 0.14s, box-shadow 0.14s;
-}
-
-.choices.scales .choice-btn {
-  height: 34px;
-  background: transparent;
-  box-shadow: none;
-  font-size: 13px;
-}
-
-.choices.levels .choice-btn {
-  height: 44px;
-}
-
-.choices.wk-bands .choice-btn,
-.choices.grades .choice-btn {
-  height: 34px;
-  font-size: 12.5px;
-}
-
-.choice-btn:not(.selected):hover {
-  background: #fff;
-  box-shadow: inset 0 0 0 1px #718897;
-}
-
-.choices.scales .choice-btn:not(.selected):hover {
-  background: rgba(255, 255, 255, 0.82);
-  box-shadow: none;
-}
-
-.choices .choice-btn.selected,
-.choices.scales .choice-btn.selected {
-  background: var(--ink);
-  color: #fff;
-  border-color: var(--ink);
-  box-shadow: 0 2px 6px rgba(15, 23, 29, 0.2);
-}
-
-.choice-bar {
-  width: 24px;
-  height: 3px;
-  border-radius: 1px;
-}
-
 .menu-actions {
   display: flex;
   align-items: center;
@@ -940,61 +857,6 @@ body.theme-horizon .app-header {
   gap: 12px;
 }
 
-.quick-pills {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
-}
-
-.quick-pills button {
-  height: 30px;
-  padding: 0 11px;
-  border-radius: 999px;
-  font: 600 12.5px/1 var(--ui);
-  color: #2f4350;
-  background: rgba(255, 255, 255, 0.76);
-  border: 1px solid rgba(255, 255, 255, 0.95);
-  box-shadow: 0 1px 3px rgba(16, 42, 57, 0.06);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-  flex: none;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
-}
-
-.quick-pills.compact button {
-  padding: 0 9.5px;
-  font-size: 12px;
-}
-
-.quick-pills button:hover {
-  background: #fff;
-  border-color: rgba(15, 23, 29, 0.18);
-  color: var(--ink);
-}
-
-.quick-pills button[aria-pressed="true"] {
-  background: var(--ink);
-  color: #fff;
-  border-color: var(--ink);
-  box-shadow: 0 3px 10px rgba(15, 23, 29, 0.2);
-}
-
-.quick-pills button i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--dot, #68ae35);
-  display: inline-block;
-  flex: none;
-}
-
-.quick-pills button[aria-pressed="true"] i {
-  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85);
-}
-
 .page-info {
   font: 600 12px/1.2 var(--mono);
   color: var(--muted);
@@ -1018,11 +880,6 @@ body.theme-horizon .app-header {
     --vertical: 10px;
     --inset: 16px;
     --row-gap: 2px;
-  }
-  .app-main.has-drawer:not(.drawer-closing) .quick-pills button {
-    height: 25px;
-    padding: 0 9px;
-    font-size: 11.5px;
   }
   .scrubber-nav {
     margin-top: 2px;
@@ -2576,7 +2433,6 @@ body.theme-horizon .drawer {
   .search-clear svg,
   .tile,
   .step,
-  .quick-pills button,
   .word-card,
   .rel-card,
   .play-icon-btn,

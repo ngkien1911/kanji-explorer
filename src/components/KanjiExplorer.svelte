@@ -19,10 +19,9 @@
     warmGridPage,
   } from '@/lib/dataClient';
   import {
-    GRADE_CHOICES,
+    LEVEL_FILTERS,
     JLPT_COLORS,
     SCALE_CHOICES,
-    WK_BANDS,
     gradeLabel,
     gradeSlug,
     readingLabel,
@@ -49,6 +48,7 @@
     sortByScale,
     type SearchWordIndex,
   } from '@/lib/search';
+  import LevelSwitch from './LevelSwitch.svelte';
   import HorizonBackground from './HorizonBackground.svelte';
   import KanjiDrawer from './KanjiDrawer.svelte';
   import FeedbackModal from './FeedbackModal.svelte';
@@ -75,6 +75,8 @@
   let lvl = $state(0);
   let wkFilter = $state(0);
   let gradeFilter = $state(0);
+  const levelFilter = $derived(LEVEL_FILTERS[scale]);
+  const currentLevel = $derived(scale === 'wk' ? wkFilter : scale === 'grade' ? gradeFilter : lvl);
   let page = $state(0);
   let selectedChar = $state<string | null>(null);
   let selectedDetail = $state.raw<KanjiDetail | null>(null);
@@ -93,6 +95,7 @@
 
   // Scrubber preview tooltip
   let previewSeg = $state<{ page: number; label: string; leftPx: number } | null>(null);
+  let previewVisible = $state(false);
   let previewRaf = 0;
   let pendingPreviewSeg: { page: number; label: string; el: HTMLElement } | null = null;
 
@@ -306,6 +309,7 @@
       label: pending.label,
       leftPx: Math.max(64, Math.min(navRect.width - 64, rawLeft)),
     };
+    previewVisible = true;
   }
 
   function schedulePreviewSeg(segPage: number, label: string, el: HTMLElement) {
@@ -319,7 +323,8 @@
       previewRaf = 0;
     }
     pendingPreviewSeg = null;
-    previewSeg = null;
+    // Keep the last label and position while the tooltip fades out.
+    previewVisible = false;
   }
 
   async function goToPage(targetPage: number) {
@@ -894,10 +899,10 @@
     applyFilterKeepingDrawer();
   }
 
-  function setQuick(val: number) {
-    if (scale === 'wk') wkFilter = wkFilter === val ? 0 : val;
-    else if (scale === 'grade') gradeFilter = gradeFilter === val ? 0 : val;
-    else lvl = lvl === val ? 0 : val;
+  function setLevel(val: number) {
+    if (scale === 'wk') wkFilter = val;
+    else if (scale === 'grade') gradeFilter = val;
+    else lvl = val;
     applyFilterKeepingDrawer();
   }
 
@@ -1297,67 +1302,13 @@
     {#if activeMenu === 'filter'}
       <fieldset>
         <legend>Hệ phân cấp</legend>
-        <div class="choices scales">
-          {#each SCALE_CHOICES as [val, label]}
-            <button type="button" class="choice-btn" class:selected={scale === val} onclick={() => switchScale(val)}>
-              {label}
-            </button>
-          {/each}
-        </div>
+        <LevelSwitch label="Hệ phân cấp" options={SCALE_CHOICES} value={scale} onchange={switchScale} inset />
       </fieldset>
 
-      {#if scale === 'jlpt'}
-        <fieldset>
-          <legend>Cấp JLPT</legend>
-          <div class="choices levels">
-            {#each [0, 5, 4, 3, 2, 1] as n}
-              <button
-                type="button"
-                class="choice-btn"
-                class:selected={lvl === n}
-                onclick={() => { lvl = n; applyFilterKeepingDrawer(); }}
-              >
-                <span>{n ? `N${n}` : 'Tất cả'}</span>
-                {#if n}
-                  <i class="choice-bar" style={`background:${JLPT_COLORS[n]}`}></i>
-                {/if}
-              </button>
-            {/each}
-          </div>
-        </fieldset>
-      {:else if scale === 'wk'}
-        <fieldset>
-          <legend>Cấp WaniKani</legend>
-          <div class="choices wk-bands">
-            {#each WK_BANDS as [val, label]}
-              <button
-                type="button"
-                class="choice-btn"
-                class:selected={wkFilter === val}
-                onclick={() => { wkFilter = val; applyFilterKeepingDrawer(); }}
-              >
-                {label}
-              </button>
-            {/each}
-          </div>
-        </fieldset>
-      {:else}
-        <fieldset>
-          <legend>Lớp học Nhật Bản</legend>
-          <div class="choices grades">
-            {#each GRADE_CHOICES as [val, , fullLabel]}
-              <button
-                type="button"
-                class="choice-btn"
-                class:selected={gradeFilter === val}
-                onclick={() => { gradeFilter = val; applyFilterKeepingDrawer(); }}
-              >
-                {fullLabel}
-              </button>
-            {/each}
-          </div>
-        </fieldset>
-      {/if}
+      <fieldset>
+        <legend>{levelFilter.label}</legend>
+        <LevelSwitch {...levelFilter} value={currentLevel} onchange={setLevel} inset />
+      </fieldset>
 
       <div class="menu-actions">
         <button type="button" class="quiet-btn" onclick={resetAll}>↺ Xóa bộ lọc</button>
@@ -1503,28 +1454,7 @@
       onpointerdowncapture={finishIntroNow}
     >
       <div class="deck-head">
-        {#if scale === 'wk'}
-          <div class="quick-pills compact" role="group" aria-label="Lọc nhanh cấp WaniKani">
-            {#each WK_BANDS as [n, label]}
-              <button type="button" aria-pressed={wkFilter === n} onclick={() => setQuick(n)}>{label}</button>
-            {/each}
-          </div>
-        {:else if scale === 'grade'}
-          <div class="quick-pills compact" role="group" aria-label="Lọc nhanh lớp học Nhật Bản">
-            {#each GRADE_CHOICES as [n, shortLabel]}
-              <button type="button" aria-pressed={gradeFilter === n} onclick={() => setQuick(n)}>{shortLabel}</button>
-            {/each}
-          </div>
-        {:else}
-          <div class="quick-pills" role="group" aria-label="Lọc nhanh cấp độ JLPT">
-            {#each [0, 5, 4, 3, 2, 1] as n}
-              <button type="button" aria-pressed={lvl === n} onclick={() => setQuick(n)}>
-                {#if n}<i style={`--dot:${JLPT_COLORS[n]}`}></i>{/if}
-                {n ? `N${n}` : 'Tất cả'}
-              </button>
-            {/each}
-          </div>
-        {/if}
+        <LevelSwitch {...levelFilter} value={currentLevel} onchange={setLevel} />
 
         <div class="page-info" aria-live="polite">
           {#if totalMatches}
@@ -1603,6 +1533,7 @@
               aria-valuenow={page + 1}
               style={`width:${Math.max(24, Math.min(72, scrubberSegments.length * 3.5 + 12))}%`}
               onpointerleave={clearPreviewSeg}
+              onpointercancel={clearPreviewSeg}
               onkeydown={(e) => {
                 const map: Record<string, number> = {
                   ArrowRight: page + 1,
@@ -1635,7 +1566,7 @@
             </div>
             <div
               class="track-preview"
-              class:show={Boolean(previewSeg)}
+              class:show={previewVisible}
               style={`--px:${previewSeg?.leftPx ?? 0}px`}
               aria-hidden="true"
             >

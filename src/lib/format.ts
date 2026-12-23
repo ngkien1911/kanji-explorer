@@ -2,10 +2,10 @@ import type { ScaleId } from './types';
 
 export const JLPT_COLORS = ['', '#ec5935', '#d8970b', '#2979eb', '#00a993', '#68ae35'] as const;
 
-export const SCALE_CHOICES: [ScaleId, string][] = [
-  ['jlpt', 'Cấp JLPT'],
-  ['wk', 'WaniKani'],
-  ['grade', 'Lớp học'],
+export const SCALE_CHOICES: { value: ScaleId; label: string }[] = [
+  { value: 'jlpt', label: 'Cấp JLPT' },
+  { value: 'wk', label: 'WaniKani' },
+  { value: 'grade', label: 'Lớp học' },
 ];
 
 export const WK_BANDS: [number, string][] = [
@@ -30,6 +30,25 @@ export const GRADE_CHOICES: [number, string, string][] = [
   [8, 'THCS', 'THCS'],
   [9, 'Tên riêng', 'Tên riêng'],
 ];
+
+export const LEVEL_FILTERS = {
+  jlpt: {
+    label: 'Cấp JLPT',
+    options: [0, 5, 4, 3, 2, 1].map(value => ({
+      value,
+      label: value ? 'N' + value : 'Tất cả',
+      color: JLPT_COLORS[value],
+    })),
+  },
+  wk: {
+    label: 'Cấp WaniKani',
+    options: WK_BANDS.map(([value, label]) => ({ value, label })),
+  },
+  grade: {
+    label: 'Lớp học Nhật Bản',
+    options: GRADE_CHOICES.map(([value, label, fullLabel]) => ({ value, label, fullLabel })),
+  },
+};
 
 export function gradeShort(g: number | null): string {
   if (g !== null && g >= 1 && g <= 6) return `L${g}`;
