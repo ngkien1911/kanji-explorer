@@ -1,0 +1,50 @@
+---
+import { JLPT_COLORS } from '@/lib/format';
+import { vocabularyMeaning } from '@/lib/vocabulary';
+import type { SsgKanji } from '@/lib/types';
+
+interface Props {
+  word: SsgKanji['words'][number];
+  kanjiChar: string;
+}
+
+const { word: w, kanjiChar } = Astro.props;
+const dotColor = w.kind === 'on' ? '#6ba8ff' : w.kind === 'kun' ? '#4fd1b5' : '';
+const label = [w.word, w.reading, vocabularyMeaning(w.meaning)].filter(Boolean).join(' · ');
+---
+
+<button
+  type="button"
+  class="seo-word-item"
+  data-speak={w.reading || w.word}
+  title="Nhấn để nghe phát âm"
+  aria-label={`Nghe phát âm ${label}`}
+>
+  {w.reading && (
+    <span class="word-tip seo-word-tip" aria-hidden="true">
+      {dotColor && <i style={`--tip-dot:${dotColor}`}></i>}
+      {w.reading}
+    </span>
+  )}
+  <span class="seo-word-audio" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M13 4.863c0-1.158-1.367-1.787-2.25-1.036L6.86 7.136a1.5 1.5 0 0 1-.973.357H4.5A2.5 2.5 0 0 0 2 10v4a2.5 2.5 0 0 0 2.5 2.5h1.387c.357 0 .703.128.973.357l3.89 3.309c.883.751 2.25.122 2.25-1.036z" />
+      <path d="M16.5 8.5a5 5 0 0 1 0 7m2.8-9.5a8.5 8.5 0 0 1 0 12" />
+    </svg>
+  </span>
+  <div class="seo-word-term" lang="ja">
+    <b>{Array.from(w.word).map((ch) => (ch === kanjiChar ? <mark>{ch}</mark> : ch))}</b>
+    <span class="seo-word-reading">{w.reading}</span>
+  </div>
+  <div class="seo-word-gloss">
+    <div class="seo-word-meaning">
+      {w.tag && <em class="usage-badge">{w.tag}</em>}
+      {w.vi ? '' : 'EN · '}{vocabularyMeaning(w.meaning)}
+    </div>
+    {w.level && (
+      <span class="seo-word-level" style={`--level:${JLPT_COLORS[Number(w.level.slice(1))]}`}>
+        {w.level}
+      </span>
+    )}
+  </div>
+</button>

@@ -6,8 +6,8 @@ import NeighborGrid from '@/components/NeighborGrid.svelte';
 import HorizonBackground from '@/components/HorizonBackground.svelte';
 import StrokePlayer from '@/components/StrokePlayer.svelte';
 import FeedbackModal from '@/components/FeedbackModal.svelte';
+import SeoWordCard from '@/components/SeoWordCard.astro';
 import { getSsgData } from '@/lib/ssg';
-import { vocabularyMeaning } from '@/lib/vocabulary';
 import {
   JLPT_COLORS,
   cleanReadings,
@@ -67,6 +67,12 @@ const summary = `Chữ ${item.k} có nghĩa là “${primaryMeaning}”${item.h 
 const readings = [ ['On', cleanReadings(item.o)], ['Kun', cleanReadings(item.u)] ] as const;
 const description = [summary, ...readings.filter(([, list]) => list.length)
   .map(([name,list]) => `Âm ${name} gồm ${list.slice(0, 2).join(', ')}.`)].join(' ');
+const WORDS_PER_PAGE = 12;
+const wordPages: SsgKanji['words'][] = [];
+for (let i = 0; i < item.words.length; i += WORDS_PER_PAGE) {
+  wordPages.push(item.words.slice(i, i + WORDS_PER_PAGE));
+}
+const isPagedWords = wordPages.length > 1;
 const siteOrigin = Astro.site!.origin;
 const pagePath = kanjiHref(item.k);
 
@@ -142,6 +148,9 @@ const jsonLd = [
               <a class="seo-badge" href={`/lop/${gradeSlug(item.g)}`}>{gradeLabel(item.g)}</a>
             )}
             <span class="seo-badge">{item.n} nét</span>
+            <a class="seo-badge" href={`/bo-thu/${item.rn}`} title={`Tra bộ thủ #${item.rn}`}>
+              Bộ <span lang="ja">{item.rad}</span> (#{item.rn})
+            </a>
           </div>
 
           <div class="seo-hero-actions">
@@ -159,10 +168,11 @@ const jsonLd = [
         <h1>
           <span lang="ja">{item.k}</span> · {hv}
         </h1>
-        <p style="font-size:16px;line-height:1.65;margin:0 0 8px;color:#2e424e">{summary}</p>
-        <a href={`/bo-thu/${item.rn}`} style="display:inline-block;margin-bottom:10px;color:var(--teal)">Tra bộ {item.rad} (#{item.rn})</a>
-        {item.vi.length > 1 && (
-          <p style="margin:0 0 12px;color:var(--muted)">Nghĩa khác: {item.vi.slice(1).join(' · ')}</p>
+        {item.vi.length > 0 && (
+          <p class="seo-hero-meaning">
+            <strong>{primaryMeaning}</strong>
+            {item.vi.length > 1 && <span> · {item.vi.slice(1).join(' · ')}</span>}
+          </p>
         )}
 
         <div class="reading-groups" style="margin:14px 0 0">
@@ -210,61 +220,89 @@ const jsonLd = [
           <h2 style="margin:0;font-size:20px">
             Từ vựng ví dụ ({item.words.length} từ)
           </h2>
-          <button
-            type="button"
-            class="secondary-btn seo-toggle-reading"
-            id="toggle-reading-btn"
-            aria-pressed="false"
-          >
-            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
-            <span id="toggle-reading-label">Ẩn cách đọc</span>
-          </button>
-        </div>
-        <div class="seo-word-list" id="seo-word-list">
-          {item.words.map((w) => {
-            const dotColor = w.kind === 'on' ? '#6ba8ff' : w.kind === 'kun' ? '#4fd1b5' : '';
-            return (
-              <button
-                type="button"
-                class="seo-word-item"
-                data-speak={w.reading || w.word}
-                title="Nhấn để nghe phát âm"
-                aria-label={`Nghe phát âm ${[w.word, w.reading, vocabularyMeaning(w.meaning)].filter(Boolean).join(' · ')}`}
-              >
-                {w.reading && (
-                  <span class="word-tip seo-word-tip" aria-hidden="true">
-                    {dotColor && <i style={`--tip-dot:${dotColor}`}></i>}
-                    {w.reading}
-                  </span>
-                )}
-                <span class="seo-word-audio" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M13 4.863c0-1.158-1.367-1.787-2.25-1.036L6.86 7.136a1.5 1.5 0 0 1-.973.357H4.5A2.5 2.5 0 0 0 2 10v4a2.5 2.5 0 0 0 2.5 2.5h1.387c.357 0 .703.128.973.357l3.89 3.309c.883.751 2.25.122 2.25-1.036z" />
-                    <path d="M16.5 8.5a5 5 0 0 1 0 7m2.8-9.5a8.5 8.5 0 0 1 0 12" />
+          <div class="seo-vocab-actions">
+            {isPagedWords && (
+              <div class="seo-vocab-nav">
+                <span class="seo-vocab-status" id="vocab-page-status" aria-live="polite">1 / {wordPages.length}</span>
+                <button
+                  type="button"
+                  class="seo-vocab-arrow"
+                  id="vocab-prev-btn"
+                  aria-label="Trang từ vựng trước"
+                  disabled
+                >
+                  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m15 18-6-6 6-6" />
                   </svg>
-                </span>
-                <div class="seo-word-term" lang="ja">
-                  <b>{Array.from(w.word).map(ch => ch === item.k ? <mark>{ch}</mark> : ch)}</b>
-                  <span class="seo-word-reading">{w.reading}</span>
-                </div>
-                <div class="seo-word-gloss">
-                  <div class="seo-word-meaning">
-                    {w.tag && <em class="usage-badge">{w.tag}</em>}
-                    {w.vi ? '' : 'EN · '}{vocabularyMeaning(w.meaning)}
-                  </div>
-                  {w.level && (
-                    <span class="seo-word-level" style={`--level:${JLPT_COLORS[Number(w.level.slice(1))]}`}>
-                      {w.level}
-                    </span>
-                  )}
-                </div>
-              </button>
-            );
-          })}
+                </button>
+                <button
+                  type="button"
+                  class="seo-vocab-arrow"
+                  id="vocab-next-btn"
+                  aria-label="Trang từ vựng tiếp theo"
+                >
+                  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m9 18 6-6-6-6" />
+                  </svg>
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
+              class="secondary-btn seo-toggle-reading"
+              id="toggle-reading-btn"
+              aria-pressed="false"
+            >
+              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              <span id="toggle-reading-label">Ẩn cách đọc</span>
+            </button>
+          </div>
         </div>
+        {isPagedWords ? (
+          <>
+            <div class="seo-vocab-carousel">
+              <div class="seo-vocab-track" id="seo-vocab-track">
+                {wordPages.map((pageWords, pageIdx) => (
+                  <div
+                    class="seo-vocab-slide"
+                    data-vocab-slide={pageIdx}
+                    role="tabpanel"
+                    aria-label={`Trang từ vựng ${pageIdx + 1} / ${wordPages.length}`}
+                  >
+                    <div class="seo-word-list">
+                      {pageWords.map((w) => <SeoWordCard word={w} kanjiChar={item.k} />)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div class="seo-vocab-pager" role="tablist" aria-label="Chọn trang từ vựng">
+              {wordPages.map((_, pageIdx) => {
+                const start = pageIdx * WORDS_PER_PAGE + 1;
+                const end = Math.min((pageIdx + 1) * WORDS_PER_PAGE, item.words.length);
+                return (
+                  <button
+                    type="button"
+                    role="tab"
+                    class="seo-vocab-page"
+                    data-vocab-page={pageIdx}
+                    aria-selected={pageIdx === 0 ? 'true' : 'false'}
+                    title={`Trang ${pageIdx + 1} (từ ${start}–${end})`}
+                  >
+                    {pageIdx + 1}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        ) : (
+          <div class="seo-word-list">
+            {item.words.map((w) => <SeoWordCard word={w} kanjiChar={item.k} />)}
+          </div>
+        )}
       </section>
     )}
 
@@ -342,14 +380,16 @@ const jsonLd = [
     <script is:inline>
       (() => {
         const KEY = 'ke_seo_hide_reading';
+        const section = document.getElementById('seo-vocab-section');
         const btn = document.getElementById('toggle-reading-btn');
         const label = document.getElementById('toggle-reading-label');
-        const list = document.getElementById('seo-word-list');
-        if (btn && label && list) {
+        let onVocabLayoutChange = () => {};
+        if (section && btn && label) {
           const apply = (hidden) => {
-            list.dataset.hideReading = hidden ? 'true' : 'false';
+            section.dataset.hideReading = hidden ? 'true' : 'false';
             btn.setAttribute('aria-pressed', hidden ? 'true' : 'false');
             label.textContent = hidden ? 'Hiện cách đọc' : 'Ẩn cách đọc';
+            onVocabLayoutChange();
           };
           let hidden = false;
           try { hidden = localStorage.getItem(KEY) === '1'; } catch {}
@@ -359,6 +399,93 @@ const jsonLd = [
             try { localStorage.setItem(KEY, hidden ? '1' : '0'); } catch {}
             apply(hidden);
           });
+        }
+
+        const track = document.getElementById('seo-vocab-track');
+        if (track) {
+          const prevBtn = document.getElementById('vocab-prev-btn');
+          const nextBtn = document.getElementById('vocab-next-btn');
+          const statusEl = document.getElementById('vocab-page-status');
+          const pageBtns = [...document.querySelectorAll('[data-vocab-page]')];
+          const slides = [...track.querySelectorAll('[data-vocab-slide]')];
+          const total = pageBtns.length;
+          let current = 0;
+
+          const syncHeight = (idx = current) => {
+            const slide = slides[idx];
+            if (!slide) return;
+            const cs = getComputedStyle(track);
+            const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+            track.style.height = `${slide.offsetHeight + padY}px`;
+          };
+
+          const updateUi = (idx) => {
+            current = idx;
+            if (prevBtn) prevBtn.disabled = idx <= 0;
+            if (nextBtn) nextBtn.disabled = idx >= total - 1;
+            if (statusEl) statusEl.textContent = `${idx + 1} / ${total}`;
+            pageBtns.forEach((b, i) => {
+              b.setAttribute('aria-selected', i === idx ? 'true' : 'false');
+            });
+            syncHeight(idx);
+          };
+
+          onVocabLayoutChange = () => syncHeight();
+          syncHeight(0);
+          requestAnimationFrame(() => track.classList.add('ready'));
+          document.fonts?.ready?.then(() => syncHeight());
+
+          const goTo = (idx, smooth = true) => {
+            const next = Math.max(0, Math.min(total - 1, idx));
+            updateUi(next);
+            const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+            track.scrollTo({
+              left: next * track.clientWidth,
+              behavior: smooth && !reduce ? 'smooth' : 'auto',
+            });
+          };
+
+          prevBtn?.addEventListener('click', () => goTo(current - 1));
+          nextBtn?.addEventListener('click', () => goTo(current + 1));
+
+          pageBtns.forEach((b, idx) => {
+            b.addEventListener('click', () => goTo(idx));
+            b.addEventListener('keydown', (e) => {
+              let target = -1;
+              if (e.key === 'ArrowRight') target = (idx + 1) % total;
+              else if (e.key === 'ArrowLeft') target = (idx - 1 + total) % total;
+              else if (e.key === 'Home') target = 0;
+              else if (e.key === 'End') target = total - 1;
+              if (target >= 0) {
+                e.preventDefault();
+                pageBtns[target].focus();
+                goTo(target);
+              }
+            });
+          });
+
+          let raf = 0;
+          track.addEventListener('scroll', () => {
+            if (raf) return;
+            raf = requestAnimationFrame(() => {
+              raf = 0;
+              const width = Math.max(1, track.clientWidth);
+              const idx = Math.max(0, Math.min(total - 1, Math.round(track.scrollLeft / width)));
+              if (idx !== current) updateUi(idx);
+            });
+          }, { passive: true });
+
+          const snapResize = () => {
+            track.scrollLeft = current * track.clientWidth;
+            syncHeight();
+          };
+          if (typeof ResizeObserver !== 'undefined') {
+            const ro = new ResizeObserver(snapResize);
+            ro.observe(track);
+            slides.forEach((s) => ro.observe(s));
+          } else {
+            window.addEventListener('resize', snapResize);
+          }
         }
 
         const tabs = [...document.querySelectorAll('[data-comp-tab]')];

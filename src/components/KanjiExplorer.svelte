@@ -65,8 +65,12 @@
   let byChar = $state.raw<Map<string, KanjiIndexItem>>(new Map());
 
   // Navigation & filter state
+  const MEANING_DEBOUNCE_MS = 300;
   let mode = $state<'kanji' | 'meaning'>('kanji');
   let query = $state('');
+  let activeQuery = $state('');
+  let searchDebounceTimer = 0;
+  let isComposing = false;
   let scale = $state<ScaleId>('jlpt');
   let lvl = $state(0);
   let wkFilter = $state(0);
@@ -433,7 +437,7 @@
   const kanjiReadings = $derived(buildKanjiReadingsMap(allKanji));
 
   const searchResult = $derived.by(() => {
-    const key = query.trim().toLowerCase().normalize('NFC');
+    const key = activeQuery.trim().toLowerCase().normalize('NFC');
     const permit = (d: KanjiIndexItem) => matchFilters(d, scale, lvl, wkFilter, gradeFilter);
 
     if (!key) {
@@ -542,7 +546,8 @@
     return { chars, words, notes: [] as string[] };
   });
 
-  const browsingMeaning = $derived(Boolean(query.trim() && mode === 'meaning'));
+  const browsingMeaning = $derived(Boolean(activeQuery.trim() && mode === 'meaning'));
+  const meaningPending = $derived(mode === 'meaning' && query.trim() !== activeQuery.trim());
   const totalMatches = $derived(searchResult.chars.length);
   const totalPages = $derived(Math.max(1, Math.ceil(totalMatches / PAGE_SIZE)));
   const visibleChars = $derived(searchResult.chars.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE));
@@ -574,6 +579,8 @@
     return best;
   });
 
+  const activeBgLevel = $derived(!horizonJlpt ? 0 : (selectedKanji ? selectedKanji.l : dominantLevel));
+
   const scrubberSegments = $derived.by(() => {
     const pages = Math.ceil(totalMatches / PAGE_SIZE);
     if (pages < 2) return [];
@@ -604,7 +611,7 @@
 
   // Count one settled query even if filters or search results change later.
   $effect(() => {
-    const q = query.trim();
+    const q = activeQuery.trim();
     if (!q) { lastSearch = ''; return; }
     if (!indexData || (mode === 'meaning' && (lexLoading || !lexData))) return;
     const key = mode + ':' + q;
@@ -624,11 +631,10 @@
     document.body.classList.toggle('nohan', !showHanViet);
   });
 
-  // Keep the transition color current when returning to a cached grid.
+  // Keep the transition & loader glow color synced with the active word or page.
   $effect(() => {
     if (!indexData) return;
-    const level = selectedKanji?.l || (scale === 'jlpt' ? lvl : 0);
-    document.documentElement.dataset.transitionLevel = String(level);
+    document.documentElement.dataset.transitionLevel = String(activeBgLevel);
   });
 
   // Synchronize filter, search, pagination, and open Kanji state to URL query parameters.
@@ -639,7 +645,7 @@
     if (scale === 'jlpt' && lvl > 0) params.set('level', `N${lvl}`);
     if (scale === 'wk' && wkFilter > 0) params.set('wk', wkBandSlug(wkFilter));
     if (scale === 'grade' && gradeFilter > 0) params.set('grade', gradeSlug(gradeFilter));
-    const trimmedQuery = query.trim();
+    const trimmedQuery = activeQuery.trim();
     if (trimmedQuery) {
       params.set('q', trimmedQuery);
       if (mode === 'meaning') params.set('mode', 'meaning');
@@ -688,7 +694,7 @@
 
   // Wait for paging to settle so scrubbing rapidly does not download every page.
   $effect(() => {
-    if (!indexData || query.trim() || scale !== 'jlpt' || lvl || selectedChar) return;
+    if (!indexData || query.trim() || activeQuery.trim() || scale !== 'jlpt' || lvl || selectedChar) return;
     const current = page;
     const chars = visibleChars.map((d) => d.k);
     if (current === 0) {
@@ -852,7 +858,7 @@
     cancelPageTurn();
     if (selectedChar) {
       const permit = (d: KanjiIndexItem) => matchFilters(d, scale, lvl, wkFilter, gradeFilter);
-      const key = query.trim().toLowerCase().normalize('NFC');
+      const key = activeQuery.trim().toLowerCase().normalize('NFC');
       const list = !key
         ? (scale === 'jlpt'
           ? (lvl ? allKanji.filter(permit) : allKanji)
@@ -896,6 +902,7 @@
   }
 
   function resetAll() {
+    cancelSearchDebounce();
     finishIntroNow();
     cancelPageTurn();
     scale = 'jlpt';
@@ -904,6 +911,7 @@
     gradeFilter = 0;
     page = 0;
     query = '';
+    activeQuery = '';
     activeMenu = null;
   }
 
@@ -930,14 +938,69 @@
     page = 0;
   }
 
+  function cancelSearchDebounce() {
+    if (searchDebounceTimer) {
+      window.clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = 0;
+    }
+  }
+
+  function commitSearchQuery(next = query) {
+    cancelSearchDebounce();
+    const changed = activeQuery.trim() !== next.trim();
+    activeQuery = next;
+    if (changed) resetSearchPage();
+  }
+
+  function handleQueryInput() {
+    if (mode !== 'meaning') {
+      commitSearchQuery(query);
+      return;
+    }
+    ensureLexLoaded();
+    if (!query.trim()) {
+      commitSearchQuery('');
+      return;
+    }
+    if (isComposing) {
+      cancelSearchDebounce();
+      return;
+    }
+    cancelSearchDebounce();
+    searchDebounceTimer = window.setTimeout(() => {
+      searchDebounceTimer = 0;
+      commitSearchQuery(query);
+    }, MEANING_DEBOUNCE_MS);
+  }
+
+  function handleCompositionStart() {
+    isComposing = true;
+    if (mode === 'meaning') cancelSearchDebounce();
+  }
+
+  function handleCompositionEnd() {
+    isComposing = false;
+    if (mode === 'meaning') handleQueryInput();
+  }
+
+  function handleQueryKeydown(e: KeyboardEvent) {
+    if (e.key === 'Enter' && !isComposing) {
+      commitSearchQuery(query);
+    }
+  }
+
   function clearSearch() {
+    cancelSearchDebounce();
     query = '';
+    activeQuery = '';
     resetSearchPage();
     searchInputEl?.focus();
   }
 
   function setMode(next: 'kanji' | 'meaning') {
+    cancelSearchDebounce();
     mode = next;
+    activeQuery = query;
     resetSearchPage();
     if (next === 'meaning') ensureLexLoaded();
     searchInputEl?.focus();
@@ -987,6 +1050,12 @@
       if (!qParam && !sParam && !lvParam && !wkParam && !grParam && !pgParam) void warmGridPage(0);
     }
 
+    let introTimer = 0;
+    let onLoaderDissolve: (() => void) | null = null;
+    const signalPageReady = () => {
+      (window as Window & { __keSignalPageReady?: () => void }).__keSignalPageReady?.();
+    };
+
     preloadPromise
       .then(async ([payload, preDetail, preMeta]) => {
         const map = new Map<string, KanjiIndexItem>();
@@ -1019,6 +1088,7 @@
               : (hasHan(initialQuery) ? 'kanji' : 'meaning');
           mode = initialMode;
           query = initialQuery;
+          activeQuery = initialQuery;
           if (initialMode === 'meaning') void ensureLexLoaded();
         }
 
@@ -1032,6 +1102,9 @@
           selectedChar = kParam;
           selectedDetail = preDetail;
           indexData = payload;
+          await tick();
+          document.documentElement.dataset.transitionLevel = String(activeBgLevel);
+          signalPageReady();
           trackEvent({ event_type: 'kanji_open', kanji_char: kParam });
         } else {
           if (pgParam && !initialQuery) {
@@ -1045,12 +1118,28 @@
           }
           indexData = payload;
           await tick();
-          if (!initialQuery) runHeroIntro();
+          document.documentElement.dataset.transitionLevel = String(activeBgLevel);
+          const loaderActive = document.documentElement.dataset.pageLoader === 'active';
+          if (loaderActive && !initialQuery) {
+            onLoaderDissolve = () => {
+              onLoaderDissolve = null;
+              introTimer = window.setTimeout(() => {
+                introTimer = 0;
+                runHeroIntro();
+              }, 120);
+            };
+            window.addEventListener('ke:loader-dissolve', onLoaderDissolve, { once: true });
+            signalPageReady();
+          } else {
+            signalPageReady();
+            if (!initialQuery) runHeroIntro();
+          }
         }
 
       })
       .catch((err) => {
         loadError = err?.message || 'Không tải được dữ liệu Kanji.';
+        signalPageReady();
       });
 
     const onKey = (e: KeyboardEvent) => {
@@ -1080,7 +1169,16 @@
     window.addEventListener('blur', onBlur);
     document.addEventListener('visibilitychange', onVis);
     return () => {
+      cancelSearchDebounce();
       cancelWarmup();
+      if (onLoaderDissolve) {
+        window.removeEventListener('ke:loader-dissolve', onLoaderDissolve);
+        onLoaderDissolve = null;
+      }
+      if (introTimer) {
+        clearTimeout(introTimer);
+        introTimer = 0;
+      }
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('blur', onBlur);
       document.removeEventListener('visibilitychange', onVis);
@@ -1093,7 +1191,7 @@
   });
 </script>
 
-<HorizonBackground level={dominantLevel} motion={horizonMotion} />
+<HorizonBackground level={activeBgLevel} motion={horizonMotion} />
 
 <header class="app-header">
   <a class="brand" href="/">
@@ -1116,7 +1214,10 @@
           bind:this={searchInputEl}
           type="search"
           bind:value={query}
-          oninput={resetSearchPage}
+          oninput={handleQueryInput}
+          oncompositionstart={handleCompositionStart}
+          oncompositionend={handleCompositionEnd}
+          onkeydown={handleQueryKeydown}
           autocomplete="off"
           spellcheck="false"
           placeholder={mode === 'kanji' ? 'Tìm Kanji, ví dụ 日 本 人' : 'Tìm nghĩa, Hán Việt, âm On/Kun…'}
@@ -1336,7 +1437,7 @@
       {#if lexLoading}
         <p style="color:var(--muted);padding:12px 0">Đang nạp từ điển tiếng Việt...</p>
       {/if}
-      <div class="dict-columns">
+      <div class="dict-columns" class:pending={meaningPending}>
         <section class="dict-col">
           <h3>Kanji <span>{searchResult.chars.length}</span></h3>
           <div class="dict-scroll">
@@ -1435,10 +1536,13 @@
       </div>
 
       {#if !totalMatches}
-        <div class="window empty-state">
-          <p>{searchResult.notes.join(' · ') || 'Không có chữ phù hợp.'}</p>
-          <button type="button" class="primary-btn" onclick={resetAll}>Xóa bộ lọc</button>
+        <div class="stage">
+          <div class="window empty-state">
+            <p>{searchResult.notes.join(' · ') || 'Không có chữ phù hợp.'}</p>
+            <button type="button" class="primary-btn" onclick={resetAll}>Xóa bộ lọc</button>
+          </div>
         </div>
+        <div class="scrubber-nav" aria-hidden="true"></div>
       {:else}
         <div class="stage">
           {#if totalPages > 1}

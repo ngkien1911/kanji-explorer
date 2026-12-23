@@ -1,8 +1,13 @@
-:root[data-transition-level="1"] { --transition-glow: var(--hz-n1); }
-:root[data-transition-level="2"] { --transition-glow: var(--hz-n2); }
-:root[data-transition-level="3"] { --transition-glow: var(--hz-n3); }
-:root[data-transition-level="4"] { --transition-glow: var(--hz-n4); }
-:root[data-transition-level="5"] { --transition-glow: var(--hz-n5); }
+:root {
+  --transition-glow: var(--hz-c1);
+  --loader-glow: var(--hz-c1);
+}
+:root[data-transition-level="0"] { --transition-glow: var(--hz-c1); --loader-glow: var(--hz-c1); }
+:root[data-transition-level="1"] { --transition-glow: var(--hz-n1); --loader-glow: var(--hz-n1); }
+:root[data-transition-level="2"] { --transition-glow: var(--hz-n2); --loader-glow: var(--hz-n2); }
+:root[data-transition-level="3"] { --transition-glow: var(--hz-n3); --loader-glow: var(--hz-n3); }
+:root[data-transition-level="4"] { --transition-glow: var(--hz-n4); --loader-glow: var(--hz-n4); }
+:root[data-transition-level="5"] { --transition-glow: var(--hz-n5); --loader-glow: var(--hz-n5); }
 
 @property --dissolve {
   syntax: "<percentage>";
@@ -10,7 +15,14 @@
   initial-value: 0%;
 }
 
+@property --loader-glow {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #96CAFC;
+}
+
 #horizon-transition { display: none; }
+#page-loader { display: none; }
 
 @media (prefers-reduced-motion: no-preference) {
   @supports (width: hypot(100vw, 100vh)) {
@@ -44,7 +56,7 @@
       transform: none;
       z-index: 2;
       pointer-events: none;
-      --glow: var(--transition-glow, var(--hz-n5));
+      --glow: var(--transition-glow, var(--hz-c1));
       background:
         url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.150'/%3E%3C/svg%3E") 0 0 / 120px 120px,
         radial-gradient(circle closest-side,
@@ -88,6 +100,142 @@
     ::view-transition-old(root) { animation: horizon-out var(--cycle) both; }
     ::view-transition-new(root) { animation: horizon-in var(--cycle) both; }
   }
+
+  /* ==================== Combined Initial Load & Reload Overlay ==================== */
+  html[data-page-loader="active"] #page-loader,
+  html[data-page-loader="dissolving"] #page-loader {
+    display: grid;
+    place-items: center;
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    pointer-events: auto;
+    --dissolve: 0%;
+    transition: --loader-glow 240ms ease;
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.150'/%3E%3C/svg%3E") 0 0 / 120px 120px,
+      radial-gradient(circle farthest-corner at 50% 58%,
+        color-mix(in srgb, var(--loader-glow) 86%, white) 0%,
+        color-mix(in srgb, var(--loader-glow) 78%, white) 16%,
+        color-mix(in srgb, var(--loader-glow) 62%, white) 32%,
+        color-mix(in srgb, var(--loader-glow) 42%, white) 52%,
+        color-mix(in srgb, var(--loader-glow) 20%, white) 74%,
+        #ffffff 100%);
+    background-blend-mode: overlay, normal;
+    will-change: opacity;
+  }
+
+  html[data-page-loader="dissolving"] #page-loader {
+    pointer-events: none;
+  }
+
+  html[data-page-loader="active"] .empty-state {
+    opacity: 0;
+  }
+
+  #page-loader.mask-active {
+    --d: var(--dissolve);
+    -webkit-mask-image:
+      linear-gradient(#000, #000),
+      radial-gradient(ellipse var(--loader-spot-1, 28% 36% at 22% 30%), transparent calc(var(--d) - 85%), #000 calc(var(--d) - 0%)),
+      radial-gradient(ellipse var(--loader-spot-2, 28% 36% at 50% 25%), transparent calc(var(--d) - 95%), #000 calc(var(--d) - 10%)),
+      radial-gradient(ellipse var(--loader-spot-3, 28% 36% at 78% 35%), transparent calc(var(--d) - 105%), #000 calc(var(--d) - 20%)),
+      radial-gradient(ellipse var(--loader-spot-4, 28% 36% at 15% 60%), transparent calc(var(--d) - 115%), #000 calc(var(--d) - 30%)),
+      radial-gradient(ellipse var(--loader-spot-5, 28% 36% at 45% 58%), transparent calc(var(--d) - 125%), #000 calc(var(--d) - 40%)),
+      radial-gradient(ellipse var(--loader-spot-6, 28% 36% at 82% 65%), transparent calc(var(--d) - 135%), #000 calc(var(--d) - 50%)),
+      radial-gradient(ellipse var(--loader-spot-7, 28% 36% at 25% 84%), transparent calc(var(--d) - 145%), #000 calc(var(--d) - 60%)),
+      radial-gradient(ellipse var(--loader-spot-8, 28% 36% at 62% 82%), transparent calc(var(--d) - 155%), #000 calc(var(--d) - 70%)),
+      radial-gradient(ellipse var(--loader-spot-9, 28% 36% at 90% 18%), transparent calc(var(--d) - 165%), #000 calc(var(--d) - 80%)),
+      radial-gradient(ellipse var(--loader-spot-10, 28% 36% at 8% 18%), transparent calc(var(--d) - 175%), #000 calc(var(--d) - 90%)),
+      radial-gradient(ellipse var(--loader-spot-11, 28% 36% at 70% 15%), transparent calc(var(--d) - 185%), #000 calc(var(--d) - 100%)),
+      radial-gradient(ellipse var(--loader-spot-12, 28% 36% at 42% 88%), transparent calc(var(--d) - 195%), #000 calc(var(--d) - 110%));
+    -webkit-mask-composite: source-in;
+    mask-image:
+      linear-gradient(#000, #000),
+      radial-gradient(ellipse var(--loader-spot-1, 28% 36% at 22% 30%), transparent calc(var(--d) - 85%), #000 calc(var(--d) - 0%)),
+      radial-gradient(ellipse var(--loader-spot-2, 28% 36% at 50% 25%), transparent calc(var(--d) - 95%), #000 calc(var(--d) - 10%)),
+      radial-gradient(ellipse var(--loader-spot-3, 28% 36% at 78% 35%), transparent calc(var(--d) - 105%), #000 calc(var(--d) - 20%)),
+      radial-gradient(ellipse var(--loader-spot-4, 28% 36% at 15% 60%), transparent calc(var(--d) - 115%), #000 calc(var(--d) - 30%)),
+      radial-gradient(ellipse var(--loader-spot-5, 28% 36% at 45% 58%), transparent calc(var(--d) - 125%), #000 calc(var(--d) - 40%)),
+      radial-gradient(ellipse var(--loader-spot-6, 28% 36% at 82% 65%), transparent calc(var(--d) - 135%), #000 calc(var(--d) - 50%)),
+      radial-gradient(ellipse var(--loader-spot-7, 28% 36% at 25% 84%), transparent calc(var(--d) - 145%), #000 calc(var(--d) - 60%)),
+      radial-gradient(ellipse var(--loader-spot-8, 28% 36% at 62% 82%), transparent calc(var(--d) - 155%), #000 calc(var(--d) - 70%)),
+      radial-gradient(ellipse var(--loader-spot-9, 28% 36% at 90% 18%), transparent calc(var(--d) - 165%), #000 calc(var(--d) - 80%)),
+      radial-gradient(ellipse var(--loader-spot-10, 28% 36% at 8% 18%), transparent calc(var(--d) - 175%), #000 calc(var(--d) - 90%)),
+      radial-gradient(ellipse var(--loader-spot-11, 28% 36% at 70% 15%), transparent calc(var(--d) - 185%), #000 calc(var(--d) - 100%)),
+      radial-gradient(ellipse var(--loader-spot-12, 28% 36% at 42% 88%), transparent calc(var(--d) - 195%), #000 calc(var(--d) - 110%));
+    mask-composite: intersect;
+  }
+
+  #page-loader.dissolving {
+    animation: page-loader-dissolve 520ms linear both;
+  }
+
+  .page-loader-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    will-change: transform, opacity;
+  }
+
+  .page-loader-frame {
+    position: relative;
+    width: 116px;
+    height: 116px;
+    border-radius: 22px;
+    background: rgba(255, 255, 255, 0.58);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.85),
+      0 20px 44px -16px rgba(15, 23, 29, 0.18);
+    display: grid;
+    place-items: center;
+  }
+
+  .page-loader-halo {
+    position: absolute;
+    inset: -12px;
+    border-radius: 28px;
+    background: radial-gradient(circle, var(--loader-glow) 0%, transparent 70%);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .page-loader-svg {
+    position: relative;
+    z-index: 1;
+    width: 92px;
+    height: 92px;
+    display: block;
+  }
+
+  .page-loader-caption {
+    font: 700 13px/1.2 var(--ui);
+    letter-spacing: 0.01em;
+    color: var(--ink);
+    opacity: 0;
+  }
+
+  html[data-page-loader="dissolving"] .app-header,
+  html[data-page-loader="dissolving"] .app-main,
+  html[data-page-loader="dissolving"] .seo-header,
+  html[data-page-loader="dissolving"] .seo-shell,
+  html[data-page-loader="dissolving"] .seo-footer {
+    animation: page-loader-content-in 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@keyframes page-loader-dissolve {
+  0%   { --dissolve: 0%; opacity: 1; }
+  55%  { opacity: 1; }
+  100% { --dissolve: 205%; opacity: 0; }
+}
+
+@keyframes page-loader-content-in {
+  0%   { filter: blur(5px); transform: scale(1.024); }
+  100% { filter: blur(0px); transform: scale(1); }
 }
 
 @keyframes horizon-bloom {
