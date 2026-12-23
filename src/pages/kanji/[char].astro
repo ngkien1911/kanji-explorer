@@ -410,13 +410,27 @@ const jsonLd = [
           const slides = [...track.querySelectorAll('[data-vocab-slide]')];
           const total = pageBtns.length;
           let current = 0;
+          let lastWidth = track.clientWidth;
+          let programmaticTarget = null;
+          let programmaticTimer = 0;
+
+          const clearProgrammatic = () => {
+            programmaticTarget = null;
+            if (programmaticTimer) {
+              clearTimeout(programmaticTimer);
+              programmaticTimer = 0;
+            }
+          };
 
           const syncHeight = (idx = current) => {
             const slide = slides[idx];
             if (!slide) return;
             const cs = getComputedStyle(track);
             const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
-            track.style.height = `${slide.offsetHeight + padY}px`;
+            const nextHeight = `${slide.offsetHeight + padY}px`;
+            if (track.style.height !== nextHeight) {
+              track.style.height = nextHeight;
+            }
           };
 
           const updateUi = (idx) => {
@@ -437,11 +451,18 @@ const jsonLd = [
 
           const goTo = (idx, smooth = true) => {
             const next = Math.max(0, Math.min(total - 1, idx));
-            updateUi(next);
             const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+            const targetLeft = next * track.clientWidth;
+            const willSmooth = smooth && !reduce && Math.abs(track.scrollLeft - targetLeft) > 1;
+            clearProgrammatic();
+            if (willSmooth) {
+              programmaticTarget = next;
+              programmaticTimer = window.setTimeout(clearProgrammatic, 650);
+            }
+            updateUi(next);
             track.scrollTo({
-              left: next * track.clientWidth,
-              behavior: smooth && !reduce ? 'smooth' : 'auto',
+              left: targetLeft,
+              behavior: willSmooth ? 'smooth' : 'auto',
             });
           };
 
@@ -470,13 +491,31 @@ const jsonLd = [
             raf = requestAnimationFrame(() => {
               raf = 0;
               const width = Math.max(1, track.clientWidth);
+              if (programmaticTarget !== null) {
+                if (Math.abs(track.scrollLeft - programmaticTarget * width) <= 2) {
+                  clearProgrammatic();
+                }
+                return;
+              }
               const idx = Math.max(0, Math.min(total - 1, Math.round(track.scrollLeft / width)));
               if (idx !== current) updateUi(idx);
             });
           }, { passive: true });
 
+          track.addEventListener('scrollend', () => {
+            clearProgrammatic();
+            const width = Math.max(1, track.clientWidth);
+            const idx = Math.max(0, Math.min(total - 1, Math.round(track.scrollLeft / width)));
+            if (idx !== current) updateUi(idx);
+          }, { passive: true });
+
           const snapResize = () => {
-            track.scrollLeft = current * track.clientWidth;
+            const nextWidth = track.clientWidth;
+            if (nextWidth !== lastWidth) {
+              lastWidth = nextWidth;
+              clearProgrammatic();
+              track.scrollLeft = current * nextWidth;
+            }
             syncHeight();
           };
           if (typeof ResizeObserver !== 'undefined') {
