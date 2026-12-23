@@ -31,7 +31,7 @@ export interface AlternateRadical {
   symbol: string;
 }
 
-// [lexIndex, kind, word, reading, shortMeaning, viFlag, level, tag, otherMeanings]
+// [lexIndex, kind, word, reading, shortMeaning, viFlag, tag]
 export type ChunkWordTuple = [
   number,
   string | (string | null)[] | null,
@@ -39,9 +39,7 @@ export type ChunkWordTuple = [
   string,
   string,
   boolean,
-  string | null,
   string,
-  string[],
 ];
 
 // [word, reading, shortMeaning, viFlag, level, tag, otherMeanings]
@@ -87,7 +85,6 @@ export interface IndexPayload {
       wanikaniMatched: number;
     };
   };
-  radicals: Record<string, RadicalSummary>;
   kanji: KanjiIndexItem[];
 }
 

@@ -111,17 +111,16 @@ a {
   border: 0;
 }
 
-/* ==================== Horizon Glow Optional Theme (exact v43) ==================== */
-@property --hz-base { syntax: '<color>'; inherits: true; initial-value: #F5F8FC; }
-@property --hz-c1   { syntax: '<color>'; inherits: true; initial-value: #96CAFC; }
-@property --hz-c2   { syntax: '<color>'; inherits: true; initial-value: #89C2FB; }
-@property --hz-c3   { syntax: '<color>'; inherits: true; initial-value: #AED6FD; }
-@property --hz-c4   { syntax: '<color>'; inherits: true; initial-value: #D2E9FE; }
-@property --hz-g1   { syntax: '<color>'; inherits: true; initial-value: rgba(147, 197, 253, 0.24); }
-@property --hz-g2   { syntax: '<color>'; inherits: true; initial-value: rgba(120, 184, 249, 0.10); }
-@property --hz-g3   { syntax: '<color>'; inherits: true; initial-value: rgba(186, 220, 255, 0.16); }
-
+/* ==================== Horizon Glow Optional Theme (GPU opacity crossfade) ==================== */
 :root {
+  --hz-base: #F5F8FC;
+  --hz-c1: #96CAFC;
+  --hz-c2: #89C2FB;
+  --hz-c3: #AED6FD;
+  --hz-c4: #D2E9FE;
+  --hz-g1: rgba(147, 197, 253, 0.24);
+  --hz-g2: rgba(120, 184, 249, 0.10);
+  --hz-g3: rgba(186, 220, 255, 0.16);
   --hz-n1: #FAB09E;
   --hz-n2: #FAD282;
   --hz-n3: #8EBEFD;
@@ -138,19 +137,10 @@ a {
   isolation: isolate;
   display: none;
   background-color: var(--hz-base);
-  transition:
-    background-color 0.55s ease,
-    --hz-base 0.55s ease,
-    --hz-c1 0.55s ease,
-    --hz-c2 0.55s ease,
-    --hz-c3 0.55s ease,
-    --hz-c4 0.55s ease,
-    --hz-g1 0.55s ease,
-    --hz-g2 0.55s ease,
-    --hz-g3 0.55s ease;
 }
 
-.horizon-bg[data-jlpt="5"] {
+.horizon-bg[data-jlpt="5"],
+.horizon-fill[data-jlpt="5"] {
   --hz-base: #F6FAF4;
   --hz-c1: var(--hz-n5);
   --hz-c2: #95D47A;
@@ -161,7 +151,8 @@ a {
   --hz-g3: rgba(186, 231, 167, 0.16);
 }
 
-.horizon-bg[data-jlpt="4"] {
+.horizon-bg[data-jlpt="4"],
+.horizon-fill[data-jlpt="4"] {
   --hz-base: #F3FAF9;
   --hz-c1: var(--hz-n4);
   --hz-c2: #6CD8C9;
@@ -172,7 +163,8 @@ a {
   --hz-g3: rgba(163, 234, 224, 0.16);
 }
 
-.horizon-bg[data-jlpt="3"] {
+.horizon-bg[data-jlpt="3"],
+.horizon-fill[data-jlpt="3"] {
   --hz-base: #F4F7FD;
   --hz-c1: var(--hz-n3);
   --hz-c2: #7DB3FC;
@@ -183,7 +175,8 @@ a {
   --hz-g3: rgba(169, 206, 254, 0.16);
 }
 
-.horizon-bg[data-jlpt="2"] {
+.horizon-bg[data-jlpt="2"],
+.horizon-fill[data-jlpt="2"] {
   --hz-base: #FCF9F2;
   --hz-c1: var(--hz-n2);
   --hz-c2: #F7C66A;
@@ -194,7 +187,8 @@ a {
   --hz-g3: rgba(252, 224, 166, 0.17);
 }
 
-.horizon-bg[data-jlpt="1"] {
+.horizon-bg[data-jlpt="1"],
+.horizon-fill[data-jlpt="1"] {
   --hz-base: #FCF5F4;
   --hz-c1: var(--hz-n1);
   --hz-c2: #F89E89;
@@ -222,11 +216,28 @@ body.theme-horizon .horizon-bg {
   will-change: transform;
 }
 
-.horizon-dome {
+.horizon-fill {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.horizon-fill.fade {
+  animation: horizon-layer-in 450ms ease both;
+  will-change: opacity;
+}
+
+@keyframes horizon-layer-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.horizon-dome > .horizon-fill {
+  background-color: var(--hz-base);
   background-image: radial-gradient(83.3333% 41.6667% at 50% 66.6667%, var(--hz-c1) 0.0%, var(--hz-c2) 20.4%, var(--hz-c3) 41.1%, var(--hz-c4) 61.8%, #FFFFFF 82.5%, rgba(255, 255, 255, 0) 85.3%);
 }
 
-.horizon-glow {
+.horizon-glow > .horizon-fill {
   background-image:
     radial-gradient(35% 15.8333% at 50% 66.6667%, var(--hz-g1) 0%, var(--hz-g2) 38%, rgba(255, 255, 255, 0) 72%),
     radial-gradient(44.1667% 24.1667% at 50% 66.6667%, var(--hz-g3) 0%, rgba(255, 255, 255, 0) 80%);
@@ -1036,19 +1047,15 @@ body.theme-horizon .app-header {
   background: var(--glass);
   border-radius: 20px;
   box-shadow: var(--rim), var(--shadow);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
 }
 
 body.theme-horizon .window {
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0.89) 55%, rgba(253, 254, 255, 0.94));
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.97), rgba(255, 255, 255, 0.92) 55%, rgba(253, 254, 255, 0.95));
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.98),
     inset 0 1px 0 #ffffff,
     0 18px 42px -16px rgba(20, 32, 46, 0.10),
     0 4px 12px rgba(20, 32, 46, 0.05);
-  backdrop-filter: blur(20px) saturate(1.12);
-  -webkit-backdrop-filter: blur(20px) saturate(1.12);
 }
 
 .window::after {
@@ -1085,6 +1092,10 @@ body.theme-horizon .window {
 .window > .grid {
   position: relative;
   z-index: 1;
+}
+
+.window.paged > .grid {
+  will-change: transform;
 }
 
 .window > .outgoing {
@@ -1270,11 +1281,9 @@ body.theme-horizon .window {
 }
 
 body.theme-horizon .step:not(:hover):not(:active) {
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.95);
   border-color: rgba(255, 255, 255, 0.98);
   box-shadow: 0 4px 14px rgba(20, 32, 46, 0.08);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
 }
 
 .step:not(:disabled):hover {
@@ -1342,11 +1351,9 @@ body.theme-horizon .step:not(:hover):not(:active) {
 }
 
 body.theme-horizon .track {
-  background: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.92);
   border-color: rgba(255, 255, 255, 0.98);
   box-shadow: 0 4px 14px rgba(20, 32, 46, 0.08), inset 0 1px 2px rgba(15, 23, 29, 0.04);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
 }
 
 .track:focus-visible {
@@ -1426,7 +1433,8 @@ body.theme-horizon .track {
 .track-preview {
   position: absolute;
   bottom: calc(100% + 8px);
-  left: 50%;
+  left: 0;
+  translate: var(--px, 0px) 0;
   transform: translateX(-50%) translateY(4px);
   opacity: 0;
   pointer-events: none;
@@ -1656,9 +1664,7 @@ body.theme-horizon .track {
 }
 
 body.theme-horizon .drawer {
-  background: linear-gradient(90deg, rgba(253, 254, 255, 0.91) 0 calc(50% + var(--rail-w) * 0.02), rgba(246, 248, 252, 0.87) calc(50% + var(--rail-w) * 0.02));
-  backdrop-filter: blur(26px);
-  -webkit-backdrop-filter: blur(26px);
+  background: linear-gradient(90deg, rgba(253, 254, 255, 0.95) 0 calc(50% + var(--rail-w) * 0.02), rgba(246, 248, 252, 0.92) calc(50% + var(--rail-w) * 0.02));
   border-top: 1px solid rgba(255, 255, 255, 0.94);
 }
 
@@ -1704,6 +1710,10 @@ body.theme-horizon .drawer {
 .drawer.opening,
 .drawer.closing {
   will-change: transform, opacity;
+}
+
+.drawer.opening .rel-loading {
+  animation: none;
 }
 
 .drawer.closing {
@@ -2555,6 +2565,9 @@ body.theme-horizon .drawer {
   .horizon-bg {
     transition: none !important;
   }
+  .horizon-fill.fade {
+    animation: none !important;
+  }
 }
 
 /* ==================== Feedback Modal ==================== */
@@ -3392,9 +3405,7 @@ body.admin-page a:focus-visible {
     gap: 16px;
   }
   body.theme-horizon .drawer {
-    background: rgba(252, 254, 255, 0.93);
-    backdrop-filter: blur(22px);
-    -webkit-backdrop-filter: blur(22px);
+    background: rgba(252, 254, 255, 0.96);
   }
   .drawer-left,
   .drawer-right {

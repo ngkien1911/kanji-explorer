@@ -127,7 +127,8 @@
     const k = kanji.k;
     const det = detail;
     const container = chipsEl;
-    if (!det || !container) return;
+    if (!det || !container || opening || closing) return;
+    if (det.chips.every((_, idx) => chipBoxCache.has(`${k}:${idx}`))) return;
     const observer = new ResizeObserver(() => {
       observer.disconnect();
       if (!container.isConnected) return;
@@ -225,15 +226,21 @@
     destroyLenis();
     if (isOpening || isClosing || !el || !el.firstElementChild || !neighborList.length) return;
     if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    panelLenis = new Lenis({
-      wrapper: el,
-      content: el.firstElementChild as HTMLElement,
-      smoothWheel: true,
-      lerp: 0.16,
+    const raf = requestAnimationFrame(() => {
+      if (!el.isConnected || !el.firstElementChild) return;
+      panelLenis = new Lenis({
+        wrapper: el,
+        content: el.firstElementChild as HTMLElement,
+        smoothWheel: true,
+        lerp: 0.16,
+      });
+      gsap.ticker.add(lenisTick);
+      tickerAttached = true;
     });
-    gsap.ticker.add(lenisTick);
-    tickerAttached = true;
-    return () => destroyLenis();
+    return () => {
+      cancelAnimationFrame(raf);
+      destroyLenis();
+    };
   });
 
   onDestroy(() => {
@@ -295,7 +302,7 @@
       reading: w[3],
       meaning: vocabularyMeaning(w[4]),
       vi: w[5],
-      tag: w[7],
+      tag: w[6],
       kind: w[1],
     }));
   });
@@ -365,6 +372,7 @@
           {:else if chips.length}
             <div class="chips" bind:this={chipsEl} aria-label="Thành phần cấu tạo">
               {#each chips as chip, i}
+                {@const cachedBox = chipBoxCache.get(`${kanji.k}:${i}`)}
                 <button
                   type="button"
                   class="chip-btn"
@@ -376,7 +384,7 @@
                   onpointerleave={() => (hoverChip = null)}
                 >
                   <span class="sr-only">{chip.name}</span>
-                  <svg viewBox="0 0 109 109" stroke-width="8" aria-hidden="true">
+                  <svg viewBox={cachedBox?.vb ?? '0 0 109 109'} stroke-width={cachedBox?.sw ?? 8} aria-hidden="true">
                     {#if detail}
                       <g>
                         {#each componentStrokePaths(chip, detail.paths) as seg}
@@ -557,6 +565,7 @@
           componentId={activeChip?.id}
           panel={relPanelEl}
           paused={opening || closing}
+          deferList={opening}
           onPick={char => onPick(char, activeChip?.id ?? null, null)}
         />
       {/if}

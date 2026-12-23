@@ -62,7 +62,7 @@
   let lexData = $state.raw<LexSearchTuple[] | null>(null);
   let wordIndex = $state.raw<SearchWordIndex[] | null>(null);
   let lexLoading = $state(false);
-  let byChar = $state<Map<string, KanjiIndexItem>>(new Map());
+  let byChar = $state.raw<Map<string, KanjiIndexItem>>(new Map());
 
   // Navigation & filter state
   let mode = $state<'kanji' | 'meaning'>('kanji');
@@ -89,10 +89,13 @@
 
   // Scrubber preview tooltip
   let previewSeg = $state<{ page: number; label: string; leftPx: number } | null>(null);
+  let previewRaf = 0;
+  let pendingPreviewSeg: { page: number; label: string; el: HTMLElement } | null = null;
 
-  // Coupled drawer animation state
+  // Coupled drawer & page-turn animation state
   let drawerOpening = $state(false);
   let drawerClosing = $state(false);
+  let pageTurning = $state(false);
 
   // Feedback modal
   let feedbackOpen = $state(false);
@@ -113,16 +116,18 @@
   let mainEl: HTMLElement | undefined = $state();
   let lastSearch = "";
 
-  // GSAP animation handles (client-only)
+  // Unified compositor-first animation handles (client-only)
+  const MOTION_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+  const DRAWER_OPEN_MS = 280;
+  const DRAWER_CLOSE_MS = 240;
+  const PAGE_TURN_MS = 260;
   const introAnimations = new Set<Animation>();
   let coupledMotion: Animation[] = [];
-  let openObserver: ResizeObserver | undefined;
-  let pageTl: gsap.core.Timeline | null = null;
+  let layoutObserver: ResizeObserver | undefined;
+  let pageAnimations: Animation[] = [];
   let outgoingEl: HTMLElement | null = null;
   let sheenRaf = 0;
   let pendingPoint: { x: number; y: number } | null = null;
-  const OPEN_S = 0.3;
-  const CLOSE_S = 0.24;
 
   function prefersReducedMotion(): boolean {
     return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
@@ -140,29 +145,30 @@
     finishIntroNow();
 
     // Individual translate composes with the window's centering transform
-    // and the tiles' hover transforms. Keep v43's timing and GSAP stagger.
+    // and the tiles' hover transforms.
     function reveal(nodes: Element[], y: number, duration: number, delay: number,
-      stagger: number | ((i: number) => number), curve: number[]) {
-      const linear = CSS.supports('animation-timing-function', 'linear(0, 1)');
-      const easing = linear ? 'linear(' + curve.join(',') + ')' : 'linear';
-      const frames = (linear ? [0, 1] : curve).map(t => ({ translate: '0 ' + y * (1 - t) + 'px', opacity: t }));
+      stagger: number | ((i: number) => number)) {
+      const frames = [
+        { translate: `0 ${y}px`, opacity: 0 },
+        { translate: '0 0px', opacity: 1 },
+      ];
       nodes.forEach((el, i) => {
         const offset = typeof stagger === 'number' ? i * stagger : stagger(i);
-        const animation = el.animate(frames, { duration, easing, delay: delay + offset, fill: 'backwards' });
+        const animation = el.animate(frames, { duration, easing: MOTION_EASE, delay: delay + offset, fill: 'backwards' });
         introAnimations.add(animation);
         animation.onfinish = () => introAnimations.delete(animation);
       });
     }
 
-    reveal([...document.querySelectorAll('.app-header > *')], -8, 320, 0, 40, slideEase);
-    reveal([...deckEl.querySelectorAll('.deck-head > *')], 6, 280, 40, 35, exitEase);
-    if (winEl) reveal([winEl], 10, 360, 60, 0, slideEase);
+    reveal([...document.querySelectorAll('.app-header > *')], -8, 320, 0, 40);
+    reveal([...deckEl.querySelectorAll('.deck-head > *')], 6, 280, 40, 35);
+    if (winEl) reveal([winEl], 10, 340, 60, 0);
     if (gridEl) {
       const tiles = [...gridEl.querySelectorAll('.tile')];
       const stagger = gsap.utils.distribute({ amount: 180, grid: [3, 14], from: 'start' });
-      reveal(tiles, 8, 300, 100, i => Number(stagger(i, tiles[i], tiles)), slideEase);
+      reveal(tiles, 8, 280, 100, i => Number(stagger(i, tiles[i], tiles)));
     }
-    if (navEl) reveal([navEl], 6, 240, 180, 0, exitEase);
+    if (navEl) reveal([navEl], 6, 240, 180, 0);
   }
 
   function applySheen() {
@@ -193,14 +199,10 @@
     if (!sheenRaf) sheenRaf = requestAnimationFrame(applySheen);
   }
 
-  // Sample the original GSAP curves once. Native transform/opacity animations
-  // can progress on the compositor while Svelte renders incoming dictionary data.
-  function sampleEase(name: string) {
-    const ease = gsap.parseEase(name);
-    return Array.from({ length: 61 }, (_, i) => ease(i / 60));
+  function clampScaleY(beforeH: number, afterH: number): number {
+    if (afterH <= 0 || Math.abs(beforeH - afterH) <= 2) return 1;
+    return Math.max(0.85, Math.min(1.18, beforeH / afterH));
   }
-  const slideEase = sampleEase('power3.out');
-  const exitEase = sampleEase('power2.out');
 
   function drawerPose(el: Element) {
     const style = getComputedStyle(el);
@@ -210,20 +212,21 @@
     };
   }
 
-  function slideDrawer(deck: HTMLElement, drawer: HTMLElement, dy: number,
+  function slideDrawer(deck: HTMLElement, drawer: HTMLElement, dy: number, sy: number,
     start: { y: number; opacity: number }, closing: boolean, finish: () => void) {
-    const duration = (closing ? CLOSE_S : OPEN_S) * 1000;
-    const frames = closing ? exitEase : slideEase;
-    const translate = (y: number) => 'translate3d(0,' + y + 'px,0)';
+    const duration = closing ? DRAWER_CLOSE_MS : DRAWER_OPEN_MS;
+    const endY = closing ? 52 : 0;
+    const endOpacity = closing ? 0 : 1;
     deck.classList.add('animating');
-    const motion = [drawer.animate(frames.map(t => ({
-      transform: translate(start.y * (1 - t) + (closing ? 52 * t : 0)),
-      opacity: start.opacity * (1 - t) + (closing ? 0 : t),
-    })), { duration: closing ? 220 : duration, fill: 'both' })];
-    if (Math.abs(dy) > 1) {
-      motion.push(deck.animate(slideEase.map(t => ({
-        transform: translate(dy * (1 - t)),
-      })), { duration, fill: 'both' }));
+    const motion = [drawer.animate([
+      { transform: `translate3d(0,${start.y}px,0)`, opacity: start.opacity },
+      { transform: `translate3d(0,${endY}px,0)`, opacity: endOpacity },
+    ], { duration, easing: MOTION_EASE, fill: 'both' })];
+    if (Math.abs(dy) > 1 || Math.abs(sy - 1) > 0.005) {
+      motion.push(deck.animate([
+        { transform: `translate3d(0,${dy}px,0) scaleY(${sy})` },
+        { transform: 'translate3d(0,0,0) scaleY(1)' },
+      ], { duration, easing: MOTION_EASE, fill: 'both' }));
     }
     coupledMotion = motion;
     Promise.all(motion.map(a => a.finished)).then(() => {
@@ -232,8 +235,8 @@
   }
 
   function cancelCoupledMotion() {
-    openObserver?.disconnect();
-    openObserver = undefined;
+    layoutObserver?.disconnect();
+    layoutObserver = undefined;
     for (const animation of coupledMotion) animation.cancel();
     coupledMotion = [];
     deckEl?.classList.remove('animating');
@@ -242,36 +245,77 @@
   }
 
   function cancelPageTurn() {
-    if (!pageTl && !outgoingEl) return;
-    if (pageTl) {
-      pageTl.kill();
-      pageTl = null;
-    }
+    const hadWork = pageAnimations.length > 0 || Boolean(outgoingEl) || pageTurning;
+    for (const animation of pageAnimations) animation.cancel();
+    pageAnimations = [];
+    pageTurning = false;
     if (outgoingEl) {
       outgoingEl.remove();
       outgoingEl = null;
     }
-    winEl?.querySelectorAll('.outgoing').forEach((el) => el.remove());
-    if (seamEl) seamEl.style.opacity = '0';
-    trackEl?.classList.remove('gliding');
-    if (needleEl) needleEl.style.opacity = '0';
-    const targets: Element[] = [];
-    if (gridEl) {
-      targets.push(gridEl);
+    if (hadWork) winEl?.querySelectorAll('.outgoing').forEach((el) => el.remove());
+    if (seamEl) {
+      seamEl.style.opacity = '0';
+      seamEl.style.transform = '';
     }
-    if (pageNumSpanEl) targets.push(pageNumSpanEl);
-    if (seamEl) targets.push(seamEl);
-    if (needleEl) targets.push(needleEl);
-    if (targets.length) gsap.set(targets, { clearProps: 'transform,opacity' });
+    trackEl?.classList.remove('gliding');
+    if (needleEl) {
+      needleEl.style.opacity = '0';
+      needleEl.style.transform = '';
+    }
+    if (gridEl) {
+      gridEl.style.transform = '';
+      gridEl.style.opacity = '';
+    }
+    if (pageNumSpanEl) {
+      pageNumSpanEl.style.transform = '';
+      pageNumSpanEl.style.opacity = '';
+    }
   }
 
-  function needleCenterX(): number {
-    if (trackEl?.classList.contains('gliding') && needleEl) {
-      const liveX = Number(gsap.getProperty(needleEl, 'x'));
-      if (Number.isFinite(liveX) && liveX > 0) return liveX;
+  function liveTransformX(el: Element): number {
+    const t = getComputedStyle(el).transform;
+    if (!t || t === 'none') return 0;
+    const x = new DOMMatrixReadOnly(t).m41;
+    return Number.isFinite(x) ? x : 0;
+  }
+
+  function segmentCenterX(segIndex: number): number {
+    if (!trackEl) return 0;
+    const seg = trackEl.children[segIndex] as HTMLElement | undefined;
+    if (!seg) return 0;
+    const tr = trackEl.getBoundingClientRect();
+    const sr = seg.getBoundingClientRect();
+    return sr.left - tr.left - trackEl.clientLeft + sr.width / 2;
+  }
+
+  function flushPreviewSeg() {
+    previewRaf = 0;
+    const pending = pendingPreviewSeg;
+    pendingPreviewSeg = null;
+    if (!pending || !navEl || !pending.el.isConnected) return;
+    const navRect = navEl.getBoundingClientRect();
+    const segRect = pending.el.getBoundingClientRect();
+    const rawLeft = segRect.left + segRect.width / 2 - navRect.left;
+    previewSeg = {
+      page: pending.page,
+      label: pending.label,
+      leftPx: Math.max(64, Math.min(navRect.width - 64, rawLeft)),
+    };
+  }
+
+  function schedulePreviewSeg(segPage: number, label: string, el: HTMLElement) {
+    pendingPreviewSeg = { page: segPage, label, el };
+    if (!previewRaf) previewRaf = requestAnimationFrame(flushPreviewSeg);
+  }
+
+  function clearPreviewSeg() {
+    if (previewRaf) {
+      cancelAnimationFrame(previewRaf);
+      previewRaf = 0;
     }
-    const cur = trackEl?.querySelector('i.current') as HTMLElement | null;
-    return cur ? cur.offsetLeft + cur.offsetWidth / 2 : 0;
+    pendingPreviewSeg = null;
+    previewSeg = null;
   }
 
   async function goToPage(targetPage: number) {
@@ -280,16 +324,18 @@
     const next = Math.max(0, Math.min(maxPage, targetPage));
     if (next === page || !totalMatches) return;
 
-    const wasGliding = Boolean(trackEl?.classList.contains('gliding'));
-    const oldNeedleX = needleCenterX();
-    cancelPageTurn();
     const dir = Math.sign(next - page);
-
     if (prefersReducedMotion() || !winEl || !gridEl) {
+      cancelPageTurn();
       page = next;
       return;
     }
 
+    // Read all geometry before mutating state or cancelling active animations.
+    const wasGliding = Boolean(trackEl?.classList.contains('gliding'));
+    const liveGridX = pageAnimations.length ? liveTransformX(gridEl) : 0;
+    const oldNeedleX = wasGliding && needleEl ? liveTransformX(needleEl) : segmentCenterX(page);
+    const newNeedleX = segmentCenterX(next);
     const winW = winEl.clientWidth || 1000;
     const cs = getComputedStyle(gridEl);
     const clone = gridEl.cloneNode(true) as HTMLElement;
@@ -303,92 +349,80 @@
     clone.style.gridTemplateColumns = cs.gridTemplateColumns;
     clone.style.gridTemplateRows = cs.gridTemplateRows;
     clone.style.rowGap = cs.rowGap;
-    outgoingEl = clone;
 
+    cancelPageTurn();
+
+    const shouldGlideNeedle = Boolean(
+      trackEl && needleEl && oldNeedleX > 0 && newNeedleX > 0 && (wasGliding || Math.abs(newNeedleX - oldNeedleX) > 0.5),
+    );
+    // Pin the floating needle before changing `page` so `i.current::after` never flashes on the new segment.
+    if (shouldGlideNeedle && trackEl && needleEl) {
+      trackEl.classList.add('gliding');
+      needleEl.style.opacity = '1';
+      needleEl.style.transform = `translate3d(${oldNeedleX}px,0,0)`;
+    }
+
+    pageTurning = true;
     page = next;
     await tick();
 
     if (!gridEl || !winEl) {
       clone.remove();
-      outgoingEl = null;
+      cancelPageTurn();
       return;
     }
 
     const gap = 28;
     const slideDist = winW + gap;
-    const dur = 0.24;
-    const ease = 'power4.out';
-
-    const curSeg = trackEl?.querySelector('i.current') as HTMLElement | null;
-    const newNeedleX = curSeg ? curSeg.offsetLeft + curSeg.offsetWidth / 2 : 0;
-
+    outgoingEl = clone;
     gridEl.after(clone);
-    pageTl = gsap.timeline({
-      onComplete: () => {
-        outgoingEl?.remove();
-        outgoingEl = null;
-        if (seamEl) seamEl.style.opacity = '0';
-        trackEl?.classList.remove('gliding');
-        if (needleEl) needleEl.style.opacity = '0';
-        pageTl = null;
-      },
-    });
 
-    pageTl.fromTo(
-      clone,
-      { x: 0, opacity: 1, force3D: true },
-      { x: -dir * slideDist, opacity: 0.45, duration: dur, ease, force3D: true },
-      0,
-    );
-
-    pageTl.fromTo(
-      gridEl,
-      { x: dir * slideDist, opacity: 1, force3D: true },
-      { x: 0, opacity: 1, duration: dur, ease, force3D: true, clearProps: 'transform,opacity' },
-      0,
-    );
+    const anims: Animation[] = [
+      clone.animate([
+        { transform: `translate3d(${liveGridX}px,0,0)`, opacity: 1 },
+        { transform: `translate3d(${-dir * slideDist}px,0,0)`, opacity: 0.45 },
+      ], { duration: PAGE_TURN_MS, easing: MOTION_EASE, fill: 'both' }),
+      gridEl.animate([
+        { transform: `translate3d(${dir * slideDist}px,0,0)` },
+        { transform: 'translate3d(0,0,0)' },
+      ], { duration: PAGE_TURN_MS, easing: MOTION_EASE, fill: 'both' }),
+    ];
 
     if (seamEl) {
       const seamStart = dir > 0 ? winW + gap / 2 : -gap / 2;
       const seamEnd = dir > 0 ? -gap / 2 : winW + gap / 2;
-      pageTl.fromTo(
-        seamEl,
-        { x: seamStart, opacity: 0, force3D: true },
-        {
-          x: seamEnd,
-          keyframes: [
-            { opacity: 0.95, duration: dur * 0.2 },
-            { opacity: 0.95, duration: dur * 0.6 },
-            { opacity: 0, duration: dur * 0.2 },
-          ],
-          duration: dur,
-          ease,
-          force3D: true,
-          clearProps: 'transform,opacity',
-        },
-        0,
+      anims.push(
+        seamEl.animate([
+          { transform: `translate3d(${seamStart}px,0,0)` },
+          { transform: `translate3d(${seamEnd}px,0,0)` },
+        ], { duration: PAGE_TURN_MS, easing: MOTION_EASE, fill: 'both' }),
+        seamEl.animate([
+          { opacity: 0, offset: 0 },
+          { opacity: 0.95, offset: 0.2 },
+          { opacity: 0.95, offset: 0.8 },
+          { opacity: 0, offset: 1 },
+        ], { duration: PAGE_TURN_MS, easing: 'linear', fill: 'both' }),
       );
     }
 
-    if (trackEl && needleEl && oldNeedleX > 0 && newNeedleX > 0 && (wasGliding || Math.abs(newNeedleX - oldNeedleX) > 0.5)) {
-      trackEl.classList.add('gliding');
-      needleEl.style.opacity = '1';
-      pageTl.fromTo(
-        needleEl,
-        { x: oldNeedleX, force3D: true },
-        { x: newNeedleX, duration: dur, ease, force3D: true },
-        0,
-      );
+    if (shouldGlideNeedle && needleEl) {
+      anims.push(needleEl.animate([
+        { transform: `translate3d(${oldNeedleX}px,0,0)` },
+        { transform: `translate3d(${newNeedleX}px,0,0)` },
+      ], { duration: PAGE_TURN_MS, easing: MOTION_EASE, fill: 'both' }));
     }
 
     if (pageNumSpanEl) {
-      pageTl.fromTo(
-        pageNumSpanEl,
-        { y: dir * 11, opacity: 0.25 },
-        { y: 0, opacity: 1, duration: 0.19, ease: 'power3.out', clearProps: 'transform,opacity' },
-        0.02,
-      );
+      anims.push(pageNumSpanEl.animate([
+        { transform: `translate3d(0,${dir * 10}px,0)`, opacity: 0.25 },
+        { transform: 'translate3d(0,0,0)', opacity: 1 },
+      ], { duration: 200, delay: 20, easing: MOTION_EASE, fill: 'backwards' }));
     }
+
+    pageAnimations = anims;
+    Promise.all(anims.map(a => a.finished)).then(() => {
+      if (pageAnimations === anims) cancelPageTurn();
+    }, () => { /* Interrupted by another page turn or drawer action. */ });
   }
 
   // Derived filtered results
@@ -403,8 +437,15 @@
     const permit = (d: KanjiIndexItem) => matchFilters(d, scale, lvl, wkFilter, gradeFilter);
 
     if (!key) {
+      if (scale === 'jlpt') {
+        return {
+          chars: lvl ? allKanji.filter(permit) : allKanji,
+          words: [] as number[],
+          notes: [] as string[],
+        };
+      }
       return {
-        chars: [...allKanji].filter(permit).sort((a, b) => sortByScale(a, b, scale)),
+        chars: allKanji.filter(permit).sort((a, b) => sortByScale(a, b, scale)),
         words: [] as number[],
         notes: [] as string[],
       };
@@ -592,7 +633,7 @@
 
   // Synchronize filter, search, pagination, and open Kanji state to URL query parameters.
   $effect(() => {
-    if (!indexData) return;
+    if (!indexData || drawerOpening || drawerClosing || pageTurning) return;
     const params = new URLSearchParams();
     if (scale !== 'jlpt') params.set('scale', scale);
     if (scale === 'jlpt' && lvl > 0) params.set('level', `N${lvl}`);
@@ -649,7 +690,12 @@
   $effect(() => {
     if (!indexData || query.trim() || scale !== 'jlpt' || lvl || selectedChar) return;
     const current = page;
-    const timer = window.setTimeout(() => void warmGridPage(current), 260);
+    const chars = visibleChars.map((d) => d.k);
+    if (current === 0) {
+      void warmGridPage(0, chars);
+      return;
+    }
+    const timer = window.setTimeout(() => void warmGridPage(current, chars), 260);
     return () => window.clearTimeout(timer);
   });
 
@@ -728,9 +774,9 @@
       if (drawerEl && deckEl) {
         // First ResizeObserver delivery is after layout and before paint. Avoid
         // forcing a synchronous layout of the newly mounted dictionary here.
-        openObserver = new ResizeObserver(([entry]) => {
-          openObserver?.disconnect();
-          openObserver = undefined;
+        layoutObserver = new ResizeObserver(([entry]) => {
+          layoutObserver?.disconnect();
+          layoutObserver = undefined;
           if (!drawerOpening || !deckEl || !drawerEl.isConnected) {
             drawerOpening = false;
             return;
@@ -738,10 +784,11 @@
           const afterRect = deckEl.getBoundingClientRect();
           const trayH = entry.borderBoxSize?.[0]?.blockSize ?? drawerEl.offsetHeight;
           const dy = beforeRect.top - afterRect.top + (beforeRect.height - afterRect.height) / 2;
+          const sy = clampScaleY(beforeRect.height, afterRect.height);
           const startY = Math.min(88, Math.max(44, trayH * 0.18));
-          slideDrawer(deckEl, drawerEl, dy, resume ?? { y: startY, opacity: 0.01 }, false, cancelCoupledMotion);
+          slideDrawer(deckEl, drawerEl, dy, sy, resume ?? { y: startY, opacity: 0.01 }, false, cancelCoupledMotion);
         });
-        openObserver.observe(drawerEl);
+        layoutObserver.observe(drawerEl);
       } else {
         drawerOpening = false;
       }
@@ -749,12 +796,9 @@
       await tick();
       const fadeTargets = mainEl?.querySelectorAll('.drawer .paper svg, .drawer .read, .drawer .words-grid');
       if (fadeTargets && fadeTargets.length) {
-        gsap.killTweensOf(fadeTargets);
-        gsap.fromTo(
-          fadeTargets,
-          { opacity: 0.45 },
-          { opacity: 1, duration: 0.18, ease: 'power2.out', clearProps: 'opacity' },
-        );
+        for (const el of fadeTargets) {
+          el.animate([{ opacity: 0.45 }, { opacity: 1 }], { duration: 180, easing: MOTION_EASE });
+        }
       }
     }
   }
@@ -778,12 +822,11 @@
     cancelCoupledMotion();
     drawerClosing = true;
     await tick();
-    if (!drawerClosing) return;
-    const afterRect = deckEl.getBoundingClientRect();
-    const dy = (beforeRect.top + beforeRect.height / 2) - (afterRect.top + afterRect.height / 2);
+    if (!drawerClosing || !deckEl) return;
 
     const finishClose = () => {
       if (!drawerClosing) return;
+      drawerEl.style.opacity = '0';
       cancelCoupledMotion();
       selectedChar = null;
       selectedDetail = null;
@@ -792,7 +835,16 @@
       trail = [];
     };
 
-    slideDrawer(deckEl, drawerEl, dy, start, true, finishClose);
+    layoutObserver = new ResizeObserver(() => {
+      layoutObserver?.disconnect();
+      layoutObserver = undefined;
+      if (!drawerClosing || !deckEl || !drawerEl.isConnected) return;
+      const afterRect = deckEl.getBoundingClientRect();
+      const dy = beforeRect.top + beforeRect.height / 2 - (afterRect.top + afterRect.height / 2);
+      const sy = clampScaleY(beforeRect.height, afterRect.height);
+      slideDrawer(deckEl, drawerEl, dy, sy, start, true, finishClose);
+    });
+    layoutObserver.observe(deckEl);
   }
 
   function applyFilterKeepingDrawer() {
@@ -802,7 +854,9 @@
       const permit = (d: KanjiIndexItem) => matchFilters(d, scale, lvl, wkFilter, gradeFilter);
       const key = query.trim().toLowerCase().normalize('NFC');
       const list = !key
-        ? [...allKanji].filter(permit).sort((a, b) => sortByScale(a, b, scale))
+        ? (scale === 'jlpt'
+          ? (lvl ? allKanji.filter(permit) : allKanji)
+          : allKanji.filter(permit).sort((a, b) => sortByScale(a, b, scale)))
         : searchResult.chars;
       const idx = list.findIndex((d) => d.k === selectedChar);
       page = idx >= 0 ? Math.floor(idx / PAGE_SIZE) : 0;
@@ -970,7 +1024,9 @@
 
         if (isDirectKanji && kParam) {
           const permit = (d: KanjiIndexItem) => matchFilters(d, scale, lvl, wkFilter, gradeFilter);
-          const sorted = [...payload.kanji].filter(permit).sort((a, b) => sortByScale(a, b, scale));
+          const sorted = scale === 'jlpt'
+            ? (lvl ? payload.kanji.filter(permit) : payload.kanji)
+            : payload.kanji.filter(permit).sort((a, b) => sortByScale(a, b, scale));
           const idx = sorted.findIndex((d) => d.k === kParam);
           if (idx >= 0) page = Math.floor(idx / PAGE_SIZE);
           selectedChar = kParam;
@@ -1031,6 +1087,7 @@
       finishIntroNow();
       cancelPageTurn();
       cancelCoupledMotion();
+      clearPreviewSeg();
       resetSheen();
     };
   });
@@ -1398,7 +1455,7 @@
             onpointerleave={resetSheen}
           >
             <div bind:this={gridEl} class="grid">
-              {#each visibleChars as d (d.k)}
+              {#each visibleChars as d, i (i)}
                 <button
                   type="button"
                   class="tile"
@@ -1441,7 +1498,7 @@
               aria-valuemax={scrubberSegments.length}
               aria-valuenow={page + 1}
               style={`width:${Math.max(24, Math.min(72, scrubberSegments.length * 3.5 + 12))}%`}
-              onpointerleave={() => (previewSeg = null)}
+              onpointerleave={clearPreviewSeg}
               onkeydown={(e) => {
                 const map: Record<string, number> = {
                   ArrowRight: page + 1,
@@ -1466,17 +1523,8 @@
                   style={`flex:${seg.weight};--stripe:${seg.stripe}`}
                   aria-label={seg.label}
                   onclick={() => goToPage(seg.page)}
-                  onpointermove={(e) => {
-                    if (!navEl) return;
-                    const navRect = navEl.getBoundingClientRect();
-                    const segRect = e.currentTarget.getBoundingClientRect();
-                    const rawLeft = segRect.left + segRect.width / 2 - navRect.left;
-                    previewSeg = {
-                      page: seg.page,
-                      label: seg.label,
-                      leftPx: Math.max(64, Math.min(navRect.width - 64, rawLeft)),
-                    };
-                  }}
+                  onpointerenter={(e) => schedulePreviewSeg(seg.page, seg.label, e.currentTarget)}
+                  onpointermove={(e) => schedulePreviewSeg(seg.page, seg.label, e.currentTarget)}
                 ></i>
               {/each}
               <span bind:this={needleEl} class="track-needle" aria-hidden="true"></span>
@@ -1484,7 +1532,7 @@
             <div
               class="track-preview"
               class:show={Boolean(previewSeg)}
-              style={`left:${previewSeg?.leftPx ?? 0}px`}
+              style={`--px:${previewSeg?.leftPx ?? 0}px`}
               aria-hidden="true"
             >
               {previewSeg?.label ?? ''}

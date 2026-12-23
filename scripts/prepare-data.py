@@ -1,6 +1,7 @@
 """Prepare optimized static data bundles for Kanji Explorer Web (Astro + Svelte 5).
 
-Reads directly from ../ui-preference/kanji-explorer/data and ../ui-preference/kanji-explorer/v35/data
+Reads directly from ../ui-preference/kanji-explorer/data and ../ui-preference/kanji-explorer/sources/v35-data
+(v35-data is the preserved snapshot of the former v35/data folder)
 without modifying any upstream or MVP v43 files.
 
 Outputs:
@@ -22,7 +23,7 @@ from pathlib import Path
 PROJECT = Path(__file__).resolve().parent.parent
 SRC_ROOT = PROJECT.parent / "ui-preference" / "kanji-explorer"
 DATA = SRC_ROOT / "data"
-V35 = SRC_ROOT / "v35" / "data"
+V35 = SRC_ROOT / "sources" / "v35-data"
 
 OUT_PUB = PROJECT / "public" / "data"
 OUT_CHUNKS = OUT_PUB / "chunks"
@@ -174,10 +175,9 @@ def main() -> None:
             kind = kinds[0] if len(set(kinds)) == 1 else kinds
             idx = vocab_idx[vid]
             row = lex[idx]
-            # Chunk stores [lexIndex, kind] AND full display metadata is fetched lazily only if needed —
-            # even better: inline compact tuple [idx, kind, word, reading, shortMeaning, viFlag, level, tag]
+            # Inline compact tuple [idx, kind, word, reading, shortMeaning, viFlag, tag]
             # so opening drawer works instantaneously in 1 chunk request without downloading lex-search.json!
-            words_chunk.append([idx, kind, row[0], row[1], row[2], row[3], row[4], row[5], row[6]])
+            words_chunk.append([idx, kind, row[0], row[1], row[2], row[3], row[5]])
             words_ssg.append({
                 "word": row[0],
                 "reading": row[1],
@@ -190,13 +190,21 @@ def main() -> None:
 
         name_list = [[x["word"], x["reading"]] for x in names.get(key, [])]
 
+        vi_meanings = vi.get("meanings", [])
+        primary_hv = hv.get("primary") or ""
+        index_en = (
+            k["meanings_en"]
+            if not vi_meanings
+            else (["(kokuji)"] if (not primary_hv and "(kokuji)" in k["meanings_en"]) else [])
+        )
+
         rec = {
             "id": key,
             "k": c,
-            "h": hv.get("primary") or "",
+            "h": primary_hv,
             "alt": hv.get("alternatives", []),
-            "vi": vi.get("meanings", []),
-            "en": k["meanings_en"],
+            "vi": vi_meanings,
+            "en": index_en,
             "l": int(k["level"][1]),
             "w": k.get("wk_level"),
             "g": k.get("grade"),
@@ -220,6 +228,7 @@ def main() -> None:
 
         ssg_kanji.append({
             **rec,
+            "en": k["meanings_en"],
             "paths": paths,
             "chips": chips,
             "alternateRadical": alt_radical,
@@ -257,6 +266,9 @@ def main() -> None:
         for lv in (5, 4, 3, 2, 1)
     }
 
+    # Pre-sort to match sortByScale(a, b, 'jlpt') so the client skips sorting on initial load.
+    index_records.sort(key=lambda r: (-r["l"], r["r"] or 9999))
+
     index_payload = {
         "meta": {
             "totalKanji": len(index_records),
@@ -267,15 +279,6 @@ def main() -> None:
                 "kanjiLevelOverrides": coverage["versions"].get("kanji_level_overrides", 0),
                 "wanikaniMatched": coverage["versions"].get("wanikani_levels", {}).get("matched", 0),
             },
-        },
-        "radicals": {
-            str(r["number"]): {
-                "symbol": r["character"],
-                "name": r["hanviet"],
-                "strokes": r["strokes"],
-                "total": r["total"],
-            }
-            for r in radicals_list
         },
         "kanji": index_records,
     }

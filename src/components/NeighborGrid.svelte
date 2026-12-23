@@ -10,18 +10,20 @@
     componentId?: string;
     panel?: HTMLDivElement | null;
     paused?: boolean;
+    deferList?: boolean;
     onPick?: (char: string) => void;
   }
 
-  let { items, componentId, panel = null, paused = false, onPick }: Props = $props();
+  let { items, componentId, panel = null, paused = false, deferList = false, onPick }: Props = $props();
   let relGridEl: HTMLDivElement | undefined = $state();
   type Preview = Pick<KanjiDetail, 'paths' | 'chips'>;
   const neighborDetails = new SvelteMap<string, Preview | null>();
+  const renderedItems = $derived(deferList ? items.slice(0, 14) : items);
 
   // Fetch strokes only, without vocabulary. Use the original dictionary
   // loader for cards beyond the preview or when the small bundle fails.
   const previews = $derived.by(() => {
-    if (typeof window === 'undefined' || !componentId || !panel || !items.length) return null;
+    if (paused || typeof window === 'undefined' || !componentId || !panel || !items.length) return null;
     return fetch('/data/related/' + encodeURIComponent(componentId) + '.json', { priority: 'low' })
       .then(async r => r.ok ? await r.json() as Record<string, Preview> : null)
       .catch(() => null);
@@ -73,7 +75,8 @@
       }
     }
 
-    const timer = window.setTimeout(() => {
+    const initFrame = requestAnimationFrame(() => {
+      if (stopped) return;
       if (typeof IntersectionObserver === 'undefined') {
         queue.push(...list.map(item => item.k));
         drain();
@@ -89,18 +92,18 @@
         drain();
       }, { root: panel, rootMargin: '48px 0px' });
       for (const card of Array.from(grid.children)) observer.observe(card);
-    }, panel ? 150 : 0);
+    });
     return () => {
       stopped = true;
       cancelAnimationFrame(frame);
-      window.clearTimeout(timer);
+      cancelAnimationFrame(initFrame);
       observer?.disconnect();
     };
   });
 </script>
 
 <div class="results-grid" bind:this={relGridEl}>
-  {#each items as nb, i (nb.k)}
+  {#each renderedItems as nb, i (nb.k)}
     {@const cached = i < 14 ? getCachedKanjiDetail(nb.k) : null}
     {@const nbDetail = cached ?? neighborDetails.get(nb.k)}
     {@const nbChip = nbDetail?.chips.find((c) => c.id === componentId)}
