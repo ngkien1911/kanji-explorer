@@ -327,6 +327,89 @@
     previewVisible = false;
   }
 
+  function mobileSwipe(node: HTMLElement) {
+    let start: { x: number; y: number; id: number } | null = null;
+    let blockClick = false;
+    function begin(e: PointerEvent) {
+      if (screenWidth > 900 || e.pointerType === 'mouse' || !e.isPrimary || totalPages < 2) return;
+      blockClick = false;
+      start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    }
+    function end(e: PointerEvent) {
+      if (!start || start.id !== e.pointerId) return;
+      const dx = e.clientX - start.x;
+      const dy = e.clientY - start.y;
+      start = null;
+      if (Math.abs(dx) < 32 || Math.abs(dx) < 1.4 * Math.abs(dy)) return;
+      blockClick = true;
+      goToPage(page + (dx < 0 ? 1 : -1));
+    }
+    function guard(e: MouseEvent) {
+      if (blockClick && e.detail) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        blockClick = false;
+      }
+    }
+    node.addEventListener('pointerdown', begin);
+    node.addEventListener('pointerup', end);
+    node.addEventListener('click', guard, true);
+    return { destroy() {
+      node.removeEventListener('pointerdown', begin);
+      node.removeEventListener('pointerup', end);
+      node.removeEventListener('click', guard, true);
+    }};
+  }
+
+  let zoomPage = $state<number | null>(null);
+  function scrub(node: HTMLElement) {
+    let id: number | null = null;
+    let centers: number[] = [];
+    let timer = 0;
+    let candidate = 0;
+    let origin = 0;
+    function move(e: PointerEvent) {
+      if (id !== e.pointerId) return;
+      candidate = centers.reduce((best, x, i) =>
+        Math.abs(e.clientX - x) < Math.abs(e.clientX - centers[best]) ? i : best, 0);
+      if (zoomPage !== null || Math.abs(e.clientX - origin) > 4) zoomPage = candidate;
+    }
+    function begin(e: PointerEvent) {
+      if (e.pointerType === 'mouse' || !e.isPrimary) return;
+      id = e.pointerId;
+      origin = e.clientX;
+      node.setPointerCapture(id);
+      centers = Array.from(node.querySelectorAll('i'), part => {
+        const r = part.getBoundingClientRect();
+        return r.left + r.width / 2;
+      });
+      move(e);
+      timer = window.setTimeout(() => zoomPage = candidate, 200);
+    }
+    function reset() {
+      clearTimeout(timer);
+      zoomPage = null;
+      id = null;
+    }
+    function finish(e: PointerEvent) {
+      if (id !== e.pointerId) return;
+      move(e);
+      reset();
+      goToPage(candidate);
+    }
+    node.addEventListener('pointerdown', begin);
+    node.addEventListener('pointermove', move);
+    node.addEventListener('pointerup', finish);
+    node.addEventListener('lostpointercapture', reset);
+    return { destroy() {
+      reset();
+      node.removeEventListener('pointerdown', begin);
+      node.removeEventListener('pointermove', move);
+      node.removeEventListener('pointerup', finish);
+      node.removeEventListener('lostpointercapture', reset);
+    }};
+  }
+
   async function goToPage(targetPage: number) {
     finishIntroNow();
     const maxPage = Math.max(0, Math.ceil(totalMatches / PAGE_SIZE) - 1);
@@ -750,7 +833,7 @@
 
     const prevChar = selectedChar;
     const wasOpen = Boolean(prevChar && !drawerClosing);
-    const animateOpen = !wasOpen && !prefersReducedMotion() && Boolean(deckEl) && !browsingMeaning;
+    const animateOpen = screenWidth > 900 && !wasOpen && !prefersReducedMotion() && Boolean(deckEl) && !browsingMeaning;
     const closingEl = drawerClosing ? mainEl?.querySelector('.drawer') : null;
     const resume = closingEl ? drawerPose(closingEl) : null;
     const beforeRect = animateOpen ? deckEl!.getBoundingClientRect() : null;
@@ -819,7 +902,7 @@
     cancelPageTurn();
     if (!selectedChar || drawerClosing) return;
     const drawerEl = mainEl?.querySelector('.drawer') as HTMLElement | null;
-    if (prefersReducedMotion() || !deckEl || !drawerEl || browsingMeaning) {
+    if (sheetOpen || prefersReducedMotion() || !deckEl || !drawerEl || browsingMeaning) {
       cancelCoupledMotion();
       selectedChar = null;
       selectedDetail = null;
@@ -911,7 +994,6 @@
     activeMenu = null;
   }
 
-  let compact = $state(false);
   let shortcuts = $state(true);
   let screenWidth = $state(1024);
   let jumpDialog: HTMLDialogElement;
@@ -926,9 +1008,15 @@
   $effect(() => {
     if (!sheetOpen) return;
     const origin = document.activeElement;
+    const scrollTop = window.scrollY;
+    document.body.style.top = `-${scrollTop}px`;
+    document.body.classList.add('sheet-lock');
     const close = mainEl?.querySelector<HTMLElement>('.drawer-close');
     close?.focus({ preventScroll: true });
     return () => {
+      document.body.classList.remove('sheet-lock');
+      document.body.style.top = '';
+      window.scrollTo({ top: scrollTop, behavior: 'instant' });
       void tick().then(() => {
         if (origin instanceof HTMLElement && origin !== document.body && origin.isConnected)
           origin.focus({ preventScroll: true });
@@ -1045,7 +1133,6 @@
 
   onMount(() => {
     try {
-      compact = localStorage.getItem('ke-compact') === '1';
       shortcuts = localStorage.getItem('ke-shortcuts') !== '0';
     } catch {}
     try {
@@ -1169,7 +1256,7 @@
       });
 
     const onKey = (e: KeyboardEvent) => {
-      if (feedbackOpen || jumpDialog?.open) return;
+      if (feedbackOpen || jumpDialog?.open || (sheetOpen && e.key !== 'Escape')) return;
       if (e.key === 'Escape') {
         if (activeMenu) { activeMenu = null; return; }
         if (selectedChar) { closeDrawer(); return; }
@@ -1236,7 +1323,7 @@
 
 <HorizonBackground level={activeBgLevel} motion={horizonMotion} />
 
-<header class="app-header">
+<header class="app-header" inert={sheetOpen}>
   <a class="brand" href="/">
     <b class="brand-mark">字</b>
     <h1 style="font:inherit;margin:0">Kanji Explorer<span class="sr-only"> · Từ điển Kanji tiếng Việt</span></h1>
@@ -1364,10 +1451,6 @@
         <span class="toggle"><input type="checkbox" bind:checked={showHanViet} /><i></i></span>
       </label>
 
-      <label class="setting-row">
-        <span>Lưới thu gọn</span>
-        <span class="toggle"><input type="checkbox" checked={compact} onchange={(e) => saveOption('ke-compact', compact = e.currentTarget.checked)} /><i></i></span>
-      </label>
       <div class="menu-section-title">Hiệu ứng nền</div>
       <label class="setting-row">
         <span>Chuyển động nền</span>
@@ -1497,7 +1580,6 @@
     <div
       bind:this={deckEl}
       class="deck"
-      class:dense={compact}
       inert={sheetOpen}
       class:compact-set={totalMatches > 0 && totalMatches <= 18}
       style={`--columns:${gridColumns};--rows:${gridRows};--mobile-columns:${mobileColumns};--mobile-rows:${mobileRows}`}
@@ -1547,6 +1629,7 @@
           {/if}
 
           <div
+            use:mobileSwipe
             bind:this={winEl}
             class="window"
             class:paged={isPaged}
@@ -1587,6 +1670,7 @@
         {#if scrubberSegments.length}
           <nav bind:this={navEl} class="scrubber-nav" aria-label="Phân trang">
             <div
+              use:scrub
               bind:this={trackEl}
               class="track"
               class:few={scrubberSegments.length <= 15}
@@ -1623,12 +1707,24 @@
                   style={`flex:${seg.weight};--stripe:${seg.stripe}`}
                   aria-label={seg.label}
                   onclick={() => goToPage(seg.page)}
-                  onpointerenter={(e) => schedulePreviewSeg(seg.page, seg.label, e.currentTarget)}
-                  onpointermove={(e) => schedulePreviewSeg(seg.page, seg.label, e.currentTarget)}
+                  onpointerenter={(e) => e.pointerType === 'mouse' && schedulePreviewSeg(seg.page, seg.label, e.currentTarget)}
+                  onpointermove={(e) => e.pointerType === 'mouse' && schedulePreviewSeg(seg.page, seg.label, e.currentTarget)}
                 ></i>
               {/each}
               <span bind:this={needleEl} class="track-needle" aria-hidden="true"></span>
             </div>
+            {#if zoomPage !== null && scrubberSegments[zoomPage]}
+              <div class="zoom-strip" aria-hidden="true"
+                style:left={`clamp(92px, ${(zoomPage + 0.5) / totalPages * 100}%, 100% - 92px)`}>
+                <strong>Trang {zoomPage + 1} / {totalPages}</strong>
+                <div>
+                  {#each [-2,-1,0,1,2] as delta}
+                    {@const part = scrubberSegments[zoomPage + delta]}
+                    <span class:chosen={!delta} style:--stripe={part?.stripe ?? 'transparent'}>{part ? part.page + 1 : ''}</span>
+                  {/each}
+                </div>
+              </div>
+            {/if}
             <div
               class="track-preview"
               class:show={previewVisible}

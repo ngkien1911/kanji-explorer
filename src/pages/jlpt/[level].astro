@@ -63,7 +63,7 @@ const jsonLd = [
     </nav>
   </header>
 
-  <main class="seo-shell">
+  <main class="seo-shell level-list">
     <nav class="breadcrumb">
       <a href="/">Trang chủ</a><span>›</span><span>JLPT N{level}</span>
     </nav>
@@ -72,10 +72,15 @@ const jsonLd = [
       <h1 style="margin:0 0 8px;font-size:32px">Kanji JLPT N{level} · {items.length} chữ</h1>
       <p style="margin:0 0 18px;color:var(--muted)">{description}</p>
       <p>Phân cấp dùng để tham khảo khi ôn tập. <a href="/credits">Xem nguồn dữ liệu và cách đối chiếu cấp độ</a>.</p>
-      <a class="primary-btn" href={`/?scale=jlpt&level=N${level}`}>Mở JLPT N{level} trong lưới tương tác</a>
+      <a class="primary-btn" href={`/?scale=jlpt&level=N${level}`}><span class="full-label">Mở JLPT N{level} trong lưới tương tác</span><span class="short-label">Mở lưới ↗</span></a>
     </section>
 
     <section class="seo-card">
+      <div class="level-controls" hidden>
+        <button type="button" aria-label="Nhóm trước">‹</button>
+        <span aria-live="polite"></span>
+        <button type="button" aria-label="Nhóm sau">›</button>
+      </div>
       <div class="seo-kanji-grid">
         {items.map((k) => (
           <a class="seo-kanji-tile" href={kanjiHref(k.k)} style={`--c:${JLPT_COLORS[k.l]}`} title={`${k.k} · ${readingLabel(k)} · ${k.vi[0] ?? ''}`}>
@@ -86,6 +91,55 @@ const jsonLd = [
       </div>
     </section>
   </main>
+  <script>
+    const list = document.querySelector<HTMLElement>('.level-list .seo-kanji-grid')!;
+    const controls = document.querySelector<HTMLElement>('.level-controls')!;
+    const [prev, next] = controls.querySelectorAll('button');
+    const items = Array.from(list.children);
+    let size = 0;
+    let columns = 0;
+    let index = 0;
+    function update() {
+      if (!size) return;
+      index = Math.round(list.scrollLeft / list.clientWidth);
+      prev.disabled = index === 0;
+      next.disabled = index >= list.childElementCount - 1;
+      controls.querySelector('span')!.textContent = `${index * size + 1}–${Math.min(items.length, (index+1)*size)} / ${items.length} chữ`;
+    }
+    function layout() {
+      const cols = Math.min(8, Math.max(4, Math.floor(list.clientWidth / 59)));
+      const count = innerWidth <= 900 ? cols * Math.max(3, Math.min(9, Math.floor((innerHeight - 300) / 66))) : 0;
+      const first = index * size;
+      if (count !== size || (count && columns !== cols)) {
+        columns = cols;
+        size = count;
+        controls.hidden = !size || items.length <= size;
+        if (!size) {
+          list.replaceChildren(...items);
+          return;
+        }
+        list.replaceChildren();
+        for (let i = 0; i < items.length; i += size) {
+          const group = document.createElement('div');
+          group.style.gridTemplateColumns = `repeat(${cols}, minmax(0,1fr))`;
+          group.append(...items.slice(i, i + size));
+          list.append(group);
+        }
+      }
+      if (size) {
+        list.scrollLeft = Math.floor(first / size) * list.clientWidth;
+        update();
+      }
+    }
+    function step(delta: number) {
+      list.scrollBy({left: delta * list.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
+    }
+    prev.onclick = () => step(-1);
+    next.onclick = () => step(1);
+    list.addEventListener('scroll', update);
+    window.addEventListener('resize', layout);
+    layout();
+  </script>
 
   <footer class="seo-footer">
     <span>Kanji Explorer · JLPT N{level} ({items.length} chữ)</span>
