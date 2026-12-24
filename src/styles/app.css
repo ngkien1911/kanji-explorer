@@ -3550,3 +3550,89 @@ body.admin-page a:focus-visible {
     font-size: 16px;
   }
 }
+
+/* Reading and navigation */
+.horizon-glow { opacity: .76; }
+.page-jump {
+  font: inherit;
+  color: #214f66;
+  border-radius: 6px;
+  padding: 5px 7px;
+  background: #e5eff2;
+}
+.page-jump:enabled:hover { background: #d1e5ec; }
+.page-jump:disabled { background: transparent; cursor: default; }
+.jump-dialog {
+  margin: auto;
+  width: min(320px, 92vw);
+  padding: 22px;
+  border: 0;
+  border-radius: 18px;
+  color: var(--ink);
+  box-shadow: 0 18px 70px #12293035;
+}
+.jump-dialog::backdrop { background: #12293042; }
+.jump-dialog form { display: grid; gap: 16px; font-weight: 650; }
+.jump-dialog input {
+  border: 1px solid #a3b6bf;
+  border-radius: 9px;
+  padding: 10px;
+  width: 100%;
+  font: 18px var(--mono);
+}
+.jump-dialog form div { display: flex; justify-content: flex-end; gap: 12px; }
+.window.empty-state p { overflow-wrap: anywhere; max-width: min(100%, 46ch); }
+.sound-label { align-self: center; font-size: 12px; font-weight: 650; color: #455e6c; min-width: 26px; }
+.word-card .word-audio, .seo-word-item .seo-word-audio { opacity: .78; }
+.word-card b { padding-right: 16px; }
+.pager-mini { min-width: 28px; min-height: 26px; }
+
+@media (min-width: 901px) and (min-height: 700px) {
+  .app-main:not(.has-drawer) .deck:not(.dense) {
+    --row-gap: clamp(8px, 1.6vh, 18px);
+    --vertical: 18px;
+    margin-top: auto;
+    margin-bottom: auto;
+    bottom: 3vh;
+    position: relative;
+  }
+  .app-main:not(.has-drawer) .deck:not(.dense,.compact-set) .tile span { font-size: 14px; }
+}
+@media (max-width: 900px) {
+  .seo-header {
+    height: auto;
+    padding-block: 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+    position: static;
+  }
+  .seo-nav { gap: 4px; }
+  .seo-nav a { padding: 10px 8px; }
+  .seo-hero-actions a { height: auto; line-height: 1.35; }
+  body.theme-horizon .drawer { background: #fbfdfe; }
+  .drawer-close, .pager-mini, .seo-vocab-arrow, .step { width: 40px; height: 40px; }
+  .drawer .read { padding-right: 0; }
+  .drawer .read-meta { padding-right: 40px; }
+  .drawer .word-gloss { font-size: 13px; }
+  .drawer .word-card { min-height: 64px; }
+  .drawer .vocab-head { gap: 5px; }
+  .deck:not(.dense,.compact-set) .tile span { font-size: 12px; }
+  .deck:not(.dense,.compact-set) .tile::after { bottom: 2px; height: 2px; }
+  .deck:not(.dense) .page-jump { min-height: 32px; }
+}
+@media (max-width: 430px) {
+  .deck:not(.dense) { --phone-cols: 6; }
+  .deck:not(.dense) .window.paged :is(.grid, .outgoing) {
+    grid-template-columns: repeat(var(--phone-cols), minmax(0,1fr));
+  }
+  .deck:not(.dense) .paged .tile { height: 64px; }
+  .deck:not(.dense) .paged .tile b { font-size: 27px; }
+}
+@media (max-width: 379px) {
+  .deck:not(.dense) { --phone-cols: 5; }
+}
+@media (max-width: 359px) {
+  .deck:not(.dense) { --phone-cols: 4; }
+  .drawer .focus-row { grid-template-columns: 82px minmax(0,1fr); gap: 8px; }
+  .drawer .paper { width: 82px; height: 82px; }
+}

@@ -337,10 +337,10 @@
           <i class="dot" style={`background:${JLPT_COLORS[kanji.l]}`}></i>
           <span>N{kanji.l}</span>
           {#if kanji.w}
-            <span title={`WaniKani cấp ${kanji.w}`}>· WK {kanji.w}</span>
+            <span title={`WaniKani cấp ${kanji.w}`}>· WaniKani {kanji.w}</span>
           {/if}
           {#if gradeShort(kanji.g)}
-            <span title={gradeLabel(kanji.g)}>· {gradeShort(kanji.g)}</span>
+            <span title={gradeLabel(kanji.g)}>· {gradeLabel(kanji.g)}</span>
           {/if}
           <span>· {kanji.n} nét ·</span>
           <button
@@ -353,7 +353,7 @@
             Bộ {kanji.rad}{#if detail?.alternateRadical} · tô {detail.alternateRadical.symbol}{/if}
           </button>
           {#if kanji.r}
-            <span>· #{kanji.r}</span>
+            <span>· Hạng {kanji.r}</span>
           {/if}
         </div>
 
@@ -409,6 +409,7 @@
         <div class="reading-groups">
           {#if cleanReadings(kanji.o).length}
             <div class="reading-line" title="Âm On · Katakana">
+              <span class="sound-label">On</span>
               {#each cleanReadings(kanji.o) as r}
                 <button
                   type="button"
@@ -425,6 +426,7 @@
           {/if}
           {#if cleanReadings(kanji.u).length}
             <div class="reading-line" title="Âm Kun · Hiragana">
+              <span class="sound-label">Kun</span>
               {#each cleanReadings(kanji.u) as r}
                 <button
                   type="button"
@@ -495,7 +497,7 @@
             class="word-card"
             class:chosen={chosenWordIdx !== null && w.idx === chosenWordIdx}
             class:speaking={speakingKey === wKey}
-            aria-label={`Nghe phát âm ${[w.word, w.reading, w.meaning].filter(Boolean).join(' · ')}`}
+            aria-description={`Nghe phát âm ${w.reading || w.word}`}
             onclick={() => speakJa(w.reading || w.word, wKey)}
           >
             {#if w.reading}

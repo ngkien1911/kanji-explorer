@@ -10,7 +10,6 @@ interface Props {
 
 const { word: w, kanjiChar } = Astro.props;
 const dotColor = w.kind === 'on' ? '#6ba8ff' : w.kind === 'kun' ? '#4fd1b5' : '';
-const label = [w.word, w.reading, vocabularyMeaning(w.meaning)].filter(Boolean).join(' · ');
 ---
 
 <button
@@ -18,7 +17,7 @@ const label = [w.word, w.reading, vocabularyMeaning(w.meaning)].filter(Boolean).
   class="seo-word-item"
   data-speak={w.reading || w.word}
   title="Nhấn để nghe phát âm"
-  aria-label={`Nghe phát âm ${label}`}
+  aria-description={`Nghe phát âm ${w.reading || w.word}`}
 >
   {w.reading && (
     <span class="word-tip seo-word-tip" aria-hidden="true">

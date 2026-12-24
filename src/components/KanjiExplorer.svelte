@@ -906,19 +906,36 @@
     applyFilterKeepingDrawer();
   }
 
-  function resetAll() {
-    cancelSearchDebounce();
-    finishIntroNow();
-    cancelPageTurn();
-    scale = 'jlpt';
-    lvl = 0;
-    wkFilter = 0;
-    gradeFilter = 0;
-    page = 0;
-    query = '';
-    activeQuery = '';
+  function clearFilters() {
+    switchScale('jlpt');
     activeMenu = null;
   }
+
+  let compact = $state(false);
+  let shortcuts = $state(true);
+  let screenWidth = $state(1024);
+  let jumpDialog: HTMLDialogElement;
+  let destination = $state<number | undefined>(1);
+  const sheetOpen = $derived(screenWidth <= 900 && !!selectedKanji);
+
+  function saveOption(key: string, value: boolean) {
+    try { localStorage.setItem(key, value ? '1' : '0'); } catch {}
+  }
+
+  // Only the mobile sheet covers the results. Keep the desktop grid navigable.
+  $effect(() => {
+    if (!sheetOpen) return;
+    const origin = document.activeElement;
+    const close = mainEl?.querySelector<HTMLElement>('.drawer-close');
+    close?.focus({ preventScroll: true });
+    return () => {
+      void tick().then(() => {
+        if (origin instanceof HTMLElement && origin !== document.body && origin.isConnected)
+          origin.focus({ preventScroll: true });
+        else mainEl?.querySelector<HTMLElement>('.tile.on, .match.chosen, .tile, .match')?.focus({ preventScroll: true });
+      });
+    };
+  });
 
   function toggleMenu(kind: 'filter' | 'settings') {
     if (activeMenu === kind) {
@@ -1027,6 +1044,10 @@
   }
 
   onMount(() => {
+    try {
+      compact = localStorage.getItem('ke-compact') === '1';
+      shortcuts = localStorage.getItem('ke-shortcuts') !== '0';
+    } catch {}
     try {
       if (localStorage.getItem(MOTION_KEY) === '0') horizonMotion = false;
       if (localStorage.getItem(JLPT_BG_KEY) === '0') horizonJlpt = false;
@@ -1148,7 +1169,7 @@
       });
 
     const onKey = (e: KeyboardEvent) => {
-      if (feedbackOpen) return;
+      if (feedbackOpen || jumpDialog?.open) return;
       if (e.key === 'Escape') {
         if (activeMenu) { activeMenu = null; return; }
         if (selectedChar) { closeDrawer(); return; }
@@ -1156,12 +1177,12 @@
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.key === '/') {
+      if (shortcuts && e.key === '/') {
         e.preventDefault();
         searchInputEl?.focus();
-      } else if (e.key.toLowerCase() === 'f') {
+      } else if (shortcuts && e.key.toLowerCase() === 'f') {
         toggleFullscreen();
-      } else if (!browsingMeaning && !activeMenu && (e.key === 'PageDown' || e.key === 'PageUp')) {
+      } else if (!sheetOpen && !browsingMeaning && !activeMenu && (e.key === 'PageDown' || e.key === 'PageUp')) {
         e.preventDefault();
         goToPage(page + (e.key === 'PageDown' ? 1 : -1));
       }
@@ -1196,6 +1217,23 @@
   });
 </script>
 
+<svelte:window bind:innerWidth={screenWidth} />
+
+<dialog class="jump-dialog" bind:this={jumpDialog} aria-label="Đến trang">
+  <form onsubmit={(event) => {
+    event.preventDefault();
+    if (destination && destination <= totalPages) {
+      jumpDialog.close();
+      goToPage(destination - 1);
+    }
+  }}>
+    <label for="jump-page">Đến trang (1–{totalPages})</label>
+    <input id="jump-page" type="number" inputmode="numeric" min="1" max={totalPages} required bind:value={destination} />
+    <div><button type="button" class="quiet-btn" onclick={() => jumpDialog.close()}>Hủy</button>
+    <button class="primary-btn" type="submit">Đến trang</button></div>
+  </form>
+</dialog>
+
 <HorizonBackground level={activeBgLevel} motion={horizonMotion} />
 
 <header class="app-header">
@@ -1227,9 +1265,9 @@
           spellcheck="false"
           placeholder={mode === 'kanji' ? 'Tìm Kanji, ví dụ 日 本 人' : 'Tìm nghĩa, Hán Việt, âm On/Kun…'}
           aria-label={mode === 'kanji' ? 'Tìm Kanji' : 'Tìm theo nghĩa'}
-          aria-keyshortcuts="/"
+          aria-keyshortcuts={shortcuts ? '/' : undefined}
         />
-        {#if !query}<kbd aria-hidden="true">/</kbd>{/if}
+        {#if !query && shortcuts}<kbd aria-hidden="true">/</kbd>{/if}
       </label>
       {#if query}
         <button type="button" class="search-clear" aria-label="Xóa nội dung tìm kiếm" title="Xóa nội dung tìm kiếm" onclick={clearSearch}>
@@ -1278,7 +1316,7 @@
         <circle cx="9" cy="16" r="2" />
       </svg>
     </button>
-    <button type="button" class="hdr-btn icon-only" aria-label="Toàn màn hình" title="Toàn màn hình (F)" onclick={toggleFullscreen}>
+    <button type="button" class="hdr-btn icon-only" aria-label="Toàn màn hình" title={shortcuts ? 'Toàn màn hình (F)' : 'Toàn màn hình'} onclick={toggleFullscreen}>
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <path d="M9 4H5a1 1 0 0 0-1 1v4m11-5h4a1 1 0 0 1 1 1v4M9 20H5a1 1 0 0 1-1-1v-4m11 5h4a1 1 0 0 0 1-1v-4" />
       </svg>
@@ -1301,17 +1339,19 @@
     <div class="menu-sheet">
     {#if activeMenu === 'filter'}
       <fieldset>
-        <legend>Hệ phân cấp</legend>
-        <LevelSwitch label="Hệ phân cấp" options={SCALE_CHOICES} value={scale} onchange={switchScale} inset />
+        <legend>Phân loại Kanji</legend>
+        <LevelSwitch label="Phân loại Kanji" options={SCALE_CHOICES} value={scale} onchange={(next) => { switchScale(next); if (!browsingMeaning) activeMenu = null; }} inset />
       </fieldset>
 
+      {#if browsingMeaning}
       <fieldset>
         <legend>{levelFilter.label}</legend>
         <LevelSwitch {...levelFilter} value={currentLevel} onchange={setLevel} inset />
       </fieldset>
 
+      {/if}
       <div class="menu-actions">
-        <button type="button" class="quiet-btn" onclick={resetAll}>↺ Xóa bộ lọc</button>
+        <button type="button" class="quiet-btn" onclick={clearFilters}>↺ Xóa bộ lọc</button>
         <span class="menu-count">{totalMatches.toLocaleString('vi-VN')} chữ</span>
       </div>
     {:else}
@@ -1324,7 +1364,11 @@
         <span class="toggle"><input type="checkbox" bind:checked={showHanViet} /><i></i></span>
       </label>
 
-      <div class="menu-section-title">Nền Horizon Glow</div>
+      <label class="setting-row">
+        <span>Lưới thu gọn</span>
+        <span class="toggle"><input type="checkbox" checked={compact} onchange={(e) => saveOption('ke-compact', compact = e.currentTarget.checked)} /><i></i></span>
+      </label>
+      <div class="menu-section-title">Hiệu ứng nền</div>
       <label class="setting-row">
         <span>Chuyển động nền</span>
         <span class="toggle">
@@ -1341,9 +1385,13 @@
       </label>
 
       <div class="menu-section-title">Phím tắt</div>
+      <label class="setting-row">
+        <span>Dùng phím / và F</span>
+        <span class="toggle"><input type="checkbox" checked={shortcuts} onchange={(e) => saveOption('ke-shortcuts', shortcuts = e.currentTarget.checked)} /><i></i></span>
+      </label>
       <div class="keyrow"><span>Tìm kiếm</span><kbd>/</kbd></div>
       <div class="keyrow"><span>Toàn màn hình</span><kbd>F</kbd></div>
-      <div class="keyrow"><span>Đóng ngăn thông tin</span><kbd>Esc</kbd></div>
+      <div class="keyrow"><span>Đóng chi tiết Kanji</span><kbd>Esc</kbd></div>
 
       <details class="credits-details">
         <summary>Nguồn dữ liệu &amp; danh mục</summary>
@@ -1384,7 +1432,7 @@
       <p>Đang tải kho Kanji...</p>
     </div>
   {:else if browsingMeaning}
-    <section id="dictionary" aria-label="Kết quả tìm kiếm">
+    <section inert={sheetOpen} id="dictionary" aria-label="Kết quả tìm kiếm">
       {#if lexLoading}
         <p style="color:var(--muted);padding:12px 0">Đang nạp từ điển tiếng Việt...</p>
       {/if}
@@ -1449,6 +1497,8 @@
     <div
       bind:this={deckEl}
       class="deck"
+      class:dense={compact}
+      inert={sheetOpen}
       class:compact-set={totalMatches > 0 && totalMatches <= 18}
       style={`--columns:${gridColumns};--rows:${gridRows};--mobile-columns:${mobileColumns};--mobile-rows:${mobileRows}`}
       onpointerdowncapture={finishIntroNow}
@@ -1458,7 +1508,13 @@
 
         <div class="page-info" aria-live="polite">
           {#if totalMatches}
-            Trang <span class="pg-num"><span bind:this={pageNumSpanEl}>{page + 1}</span></span> / {totalPages} · {page * PAGE_SIZE + 1}–{Math.min(totalMatches, (page + 1) * PAGE_SIZE)} / {totalMatches.toLocaleString('vi-VN')} chữ
+            <button class="page-jump" type="button" disabled={totalPages < 2} aria-haspopup="dialog"
+              onclick={async () => {
+                destination = page + 1;
+                await tick();
+                jumpDialog.showModal();
+                jumpDialog.querySelector('input')?.select();
+              }}>Trang <span class="pg-num"><span bind:this={pageNumSpanEl}>{page + 1}</span></span> / {totalPages}</button> · {page * PAGE_SIZE + 1}–{Math.min(totalMatches, (page + 1) * PAGE_SIZE)} / {totalMatches.toLocaleString('vi-VN')} chữ
           {:else}
             0 chữ
           {/if}
@@ -1468,8 +1524,17 @@
       {#if !totalMatches}
         <div class="stage">
           <div class="window empty-state">
+            {#if /\p{Script=Latin}/u.test(activeQuery) && !hasHan(activeQuery)}
+              <p>Bạn muốn tìm “{activeQuery}” theo nghĩa, âm Hán Việt hoặc romaji?</p>
+              <button type="button" class="primary-btn" onclick={() => setMode('meaning')}>Tìm theo nghĩa</button>
+            {:else}
             <p>{searchResult.notes.join(' · ') || 'Không có chữ phù hợp.'}</p>
-            <button type="button" class="primary-btn" onclick={resetAll}>Xóa bộ lọc</button>
+              {#if filterActive}
+                <button type="button" class="primary-btn" onclick={clearFilters}>Xóa bộ lọc</button>
+              {:else}
+                <button type="button" class="primary-btn" onclick={clearSearch}>Nhập lại</button>
+              {/if}
+            {/if}
           </div>
         </div>
         <div class="scrubber-nav" aria-hidden="true"></div>
