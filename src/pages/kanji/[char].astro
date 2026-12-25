@@ -134,23 +134,35 @@ const jsonLd = [
 
       <div class="seo-hero-body">
         <div class="hero-identity">
+          <div class="hero-level">
+            <a class="seo-badge" aria-label={`JLPT N${item.l}`} href={`/jlpt/n${item.l}`}>
+              <i style={`width:8px;height:8px;border-radius:50%;background:${JLPT_COLORS[item.l]}`}></i>
+              N{item.l}
+            </a>
+            <span class="seo-badge">{item.n} nét</span>
+            <a class="seo-badge" href={`/bo-thu/${item.rn}`} title={`Tra bộ thủ #${item.rn}`}>
+              Bộ <span lang="ja">{item.rad}</span>
+            </a>
+            {item.w && (
+              <a class="seo-badge" href={`/wanikani/${Math.floor((item.w - 1) / 10) * 10 + 1}-${Math.floor((item.w - 1) / 10) * 10 + 10}`}>
+                WaniKani {item.w}
+              </a>
+            )}
+            {item.g && gradeLabel(item.g) && (
+              <a class="seo-badge" href={`/lop/${gradeSlug(item.g)}`}>{gradeLabel(item.g)}</a>
+            )}
+          </div>
           <h1>
             <span class="hero-glyph" lang="ja">{item.k} · </span>{hv}
           </h1>
-          {item.vi.length > 0 && (
-            <p class="seo-hero-meaning">
-              <strong>{primaryMeaning}</strong>
-              {item.vi.slice(1).map(meaning => <span class="extra-meaning">{meaning}</span>)}
-            </p>
-          )}
-          <div class="hero-level">
-            <a class="seo-badge" href={`/jlpt/n${item.l}`}>
-              <i style={`width:8px;height:8px;border-radius:50%;background:${JLPT_COLORS[item.l]}`}></i>
-              JLPT N{item.l}
-            </a>
-            <span class="seo-badge">{item.n} nét</span>
-          </div>
         </div>
+
+        {item.vi.length > 0 && (
+          <p class="seo-hero-meaning">
+            <strong>{primaryMeaning}</strong>
+            {item.vi.slice(1).map(meaning => <span class="extra-meaning">{meaning}</span>)}
+          </p>
+        )}
 
         <div class="reading-groups">
           {cleanReadings(item.o).length > 0 && (
@@ -186,20 +198,6 @@ const jsonLd = [
                 </button>
               ))}
             </div>
-          )}
-        </div>
-
-        <div class="hero-facts">
-          <a class="seo-badge" href={`/bo-thu/${item.rn}`} title={`Tra bộ thủ #${item.rn}`}>
-            Bộ <span lang="ja">{item.rad}</span> (#{item.rn})
-          </a>
-          {item.w && (
-            <a class="seo-badge" href={`/wanikani/${Math.floor((item.w - 1) / 10) * 10 + 1}-${Math.floor((item.w - 1) / 10) * 10 + 10}`}>
-              WaniKani {item.w}
-            </a>
-          )}
-          {item.g && gradeLabel(item.g) && (
-            <a class="seo-badge" href={`/lop/${gradeSlug(item.g)}`}>{gradeLabel(item.g)}</a>
           )}
         </div>
 

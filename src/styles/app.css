@@ -2618,7 +2618,7 @@ body.theme-horizon .drawer {
 }
 
 .seo-hero h1 {
-  margin: 0 0 6px;
+  margin: 10px 0 0;
   font: 800 clamp(28px, 3.6vw, 42px)/1.12 var(--ui);
   letter-spacing: -0.03em;
   overflow-wrap: anywhere;
@@ -2632,8 +2632,8 @@ body.theme-horizon .drawer {
   align-items: center;
 }
 
-.hero-identity, .seo-hero .reading-groups { grid-column: 1 / -1; }
-.hero-level, .hero-facts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.seo-hero-meaning, .seo-hero .reading-groups { grid-column: 1 / -1; }
+.hero-level { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .seo-hero .reading-groups {
   border-block: 1px solid var(--rule);
   padding-block: 14px;
@@ -2642,20 +2642,6 @@ body.theme-horizon .drawer {
 .seo-hero .reading-groups:empty { display: none; }
 .seo-hero .reading-line { position: relative; padding-left: 36px; gap: 6px; }
 .seo-hero .sound-label { position: absolute; top: 5px; left: 0; }
-.seo-hero .hero-facts .seo-badge {
-  font: 600 13px/1.3 var(--ui);
-  color: #405965;
-  background: transparent;
-  padding: 4px 0;
-}
-.seo-hero .hero-facts .seo-badge:hover { text-decoration: underline; box-shadow: none; }
-.hero-facts .seo-badge + .seo-badge::before {
-  content: '';
-  height: 12px;
-  border-left: 1px solid #bfccd2;
-  margin-inline: 4px 5px;
-}
-
 .seo-badges {
   display: flex;
   flex-wrap: wrap;
@@ -2664,6 +2650,7 @@ body.theme-horizon .drawer {
 }
 
 .seo-hero-actions {
+  grid-area: 1 / 2;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2681,7 +2668,7 @@ body.theme-horizon .drawer {
 }
 
 .seo-hero-meaning {
-  margin: 0 0 12px;
+  margin: 0;
   font-size: 16px;
   line-height: 1.55;
   color: var(--muted);
@@ -3755,11 +3742,13 @@ body.admin-page a:focus-visible {
     height: 1px;
     overflow: hidden;
   }
-  .seo-hero-meaning { margin-bottom: 10px; line-height: 1.4; font-size: 15px; }
+  .hero-level { gap: 5px; }
+  .hero-level .seo-badge { padding: 6px 8px; font: 600 12px/1.1 var(--ui); }
+  .seo-hero-meaning { line-height: 1.45; font-size: 16px; }
+  .seo-hero-meaning + .reading-groups { border-top: 0; padding-top: 0; }
   .seo-hero .reading-pill { min-height: 30px; }
-  .seo-hero .reading-groups { padding-block: 12px; }
-  .hero-facts, .seo-hero-actions { grid-column: 1 / -1; }
-  .seo-hero-actions { margin-left: 0; }
+  .seo-hero .reading-groups { padding-bottom: 12px; }
+  .seo-hero-actions { grid-area: auto / 1 / auto / -1; margin-left: 0; }
   .seo-hero-actions .primary-btn, .seo-hero-actions .secondary-btn { height: 40px; }
   .seo-hero-actions .primary-btn { flex: 1; }
   .kanji-detail .seo-card-head { margin-bottom: 12px; gap: 8px; }
