@@ -178,7 +178,7 @@ const jsonLd = [
         <div class="reading-groups" style="margin:14px 0 0">
           {cleanReadings(item.o).length > 0 && (
             <div class="reading-line">
-              <strong style="font-size:12px;color:var(--muted);min-width:52px;align-self:center">Âm On</strong>
+              <span class="sound-label">On</span>
               {cleanReadings(item.o).map((r) => (
                 <button
                   type="button"
@@ -195,7 +195,7 @@ const jsonLd = [
           )}
           {cleanReadings(item.u).length > 0 && (
             <div class="reading-line">
-              <strong style="font-size:12px;color:var(--muted);min-width:52px;align-self:center">Âm Kun</strong>
+              <span class="sound-label">Kun</span>
               {cleanReadings(item.u).map((r) => (
                 <button
                   type="button"
@@ -218,7 +218,7 @@ const jsonLd = [
       <section class="seo-card" id="seo-vocab-section">
         <div class="seo-card-head">
           <h2 style="margin:0;font-size:20px">
-            Từ vựng ví dụ ({item.words.length} từ)
+            Từ vựng ({item.words.length} từ)
           </h2>
           <div class="seo-vocab-actions">
             {isPagedWords && (

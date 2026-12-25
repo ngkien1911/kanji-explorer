@@ -63,7 +63,8 @@
 
   let partIdx = $state(0);
   let hoverChip: ComponentChip | null = $state(null);
-  let wordStart = $state(0);
+  let wordPage = $state(0);
+  let wordTrack = $state<HTMLDivElement>();
   let relPanelEl: HTMLDivElement | undefined = $state();
   let chipsEl: HTMLDivElement | undefined = $state();
   let panelLenis: Lenis | null = null;
@@ -101,12 +102,6 @@
       partIdx = findDictionaryPartIndex(kanji, detail);
     }
     hoverChip = null;
-    if (chosenWordIdx !== null) {
-      const found = detail.words.findIndex((w) => w[0] === chosenWordIdx);
-      wordStart = found >= 0 ? Math.floor(found / 6) * 6 : 0;
-    } else {
-      wordStart = 0;
-    }
   });
 
   const activeChip = $derived(chips[partIdx] ?? null);
@@ -283,10 +278,10 @@
   const namesOnly = $derived(Boolean(detail && !detail.words.length && detail.names.length));
   const totalWords = $derived(detail ? (namesOnly ? detail.names.length : detail.words.length) : 0);
   const wordLimit = 6;
-  const visibleWords = $derived.by(() => {
+  const words = $derived.by(() => {
     if (!detail) return [];
     if (namesOnly) {
-      return detail.names.slice(wordStart, wordStart + wordLimit).map(([word, reading]) => ({
+      return detail.names.map(([word, reading]) => ({
         idx: -1,
         word,
         reading,
@@ -296,7 +291,7 @@
         kind: null as string | (string | null)[] | null,
       }));
     }
-    return detail.words.slice(wordStart, wordStart + wordLimit).map((w) => ({
+    return detail.words.map((w) => ({
       idx: w[0],
       word: w[2],
       reading: w[3],
@@ -306,6 +301,33 @@
       kind: w[1],
     }));
   });
+
+  const pageCount = $derived(Math.ceil(totalWords / wordLimit));
+  const wordPages = $derived(Array.from({ length: pageCount }, (_, page) =>
+    words.slice(page * wordLimit, (page + 1) * wordLimit)));
+
+  // A search result may open the drawer directly on a later vocabulary page.
+  $effect(() => {
+    if (!detail || !wordTrack) return;
+    const index = chosenWordIdx === null ? -1 : detail.words.findIndex(w => w[0] === chosenWordIdx);
+    const start = Math.max(0, Math.floor(index / wordLimit));
+    wordPage = start;
+    wordTrack.scrollTo({ left: start * wordTrack.clientWidth, behavior: 'instant' });
+  });
+
+  function turnWords(direction: number) {
+    if (!wordTrack) return;
+    const next = Math.max(0, Math.min(pageCount - 1, wordPage + direction));
+    wordTrack.scrollTo({
+      left: next * wordTrack.clientWidth,
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
+  }
+
+  function syncWordPage() {
+    if (!wordTrack?.clientWidth || !pageCount) return;
+    wordPage = Math.max(0, Math.min(pageCount - 1, Math.round(wordTrack.scrollLeft / wordTrack.clientWidth)));
+  }
 
   function badgeText(tag: string): string {
     // Hidden "Chưa xếp JLPT" per MVP v43 decision — only real usage tags show.
@@ -447,27 +469,19 @@
 
     <div class="vocab-block">
       <div class="vocab-head">
-        <h3>{namesOnly ? 'Tên riêng' : 'Từ vựng'}</h3>
+        <h3>{namesOnly ? 'Tên riêng' : 'Từ vựng'}{#if detail && !loading}{' '}({totalWords} {namesOnly ? 'tên' : 'từ'}){/if}</h3>
         <div class="drawer-util-links">
           <a class="mini-link" href={kanjiHref(kanji.k)}>Chi tiết</a>
           <button type="button" class="mini-link" onclick={() => onFeedback(kanji)}>Góp ý</button>
         </div>
-        <span class="vocab-count" aria-live="polite">
-          {#if loading}
-            …
-          {:else if totalWords > wordLimit}
-            {wordStart + 1}–{Math.min(totalWords, wordStart + wordLimit)} / {totalWords}
-          {:else}
-            {totalWords}
-          {/if}
-        </span>
-        {#if totalWords > wordLimit}
+        {#if pageCount > 1}
+          <span class="vocab-count" aria-live="polite">{wordPage + 1} / {pageCount}</span>
           <button
             type="button"
             class="pager-mini"
             aria-label="Nhóm từ trước"
-            disabled={wordStart === 0}
-            onclick={() => (wordStart = Math.max(0, wordStart - wordLimit))}
+            disabled={wordPage === 0}
+            onclick={() => turnWords(-1)}
           >
             ‹
           </button>
@@ -475,55 +489,65 @@
             type="button"
             class="pager-mini"
             aria-label="Nhóm từ sau"
-            disabled={wordStart + wordLimit >= totalWords}
-            onclick={() => (wordStart = wordStart + wordLimit)}
+            disabled={wordPage + 1 >= pageCount}
+            onclick={() => turnWords(1)}
           >
             ›
           </button>
         {/if}
       </div>
 
-      <div class="words-grid">
-        {#if loading}
-          {#each Array(wordLimit) as _}<div class="drawer-placeholder" aria-hidden="true"></div>{/each}
-        {:else if !detail}
-          <button type="button" class="mini-link" onclick={() => onPick(kanji.k, keepPartId, chosenWordIdx)}>Tải lại chi tiết</button>
-        {/if}
-        {#each visibleWords as w, j}
-          {@const wKey = `word:${wordStart + j}:${w.word}`}
-          {@const dotColor = w.kind === 'on' ? '#6ba8ff' : w.kind === 'kun' ? '#4fd1b5' : ''}
-          <button
-            type="button"
-            class="word-card"
-            class:chosen={chosenWordIdx !== null && w.idx === chosenWordIdx}
-            class:speaking={speakingKey === wKey}
-            aria-description={`Nghe phát âm ${w.reading || w.word}`}
-            onclick={() => speakJa(w.reading || w.word, wKey)}
-          >
-            {#if w.reading}
-              <span class="word-tip" aria-hidden="true">
-                {#if dotColor}
-                  <i style={`--tip-dot:${dotColor}`}></i>
-                {/if}
-                {w.reading}
-              </span>
-            {/if}
-            <b lang="ja">{w.word}</b>
-            <span class="word-gloss">
-              {#if badgeText(w.tag)}
-                <em class="usage-badge">{badgeText(w.tag)}</em>
-              {/if}
-              {w.vi ? '' : 'EN · '}{w.meaning}
-            </span>
-            <span class="word-audio" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M13 4.863c0-1.158-1.367-1.787-2.25-1.036L6.86 7.136a1.5 1.5 0 0 1-.973.357H4.5A2.5 2.5 0 0 0 2 10v4a2.5 2.5 0 0 0 2.5 2.5h1.387c.357 0 .703.128.973.357l3.89 3.309c.883.751 2.25.122 2.25-1.036z" />
-                <path d="M16.5 8.5a5 5 0 0 1 0 7m2.8-9.5a8.5 8.5 0 0 1 0 12" />
-              </svg>
-            </span>
-          </button>
-        {/each}
-      </div>
+      {#if loading || !detail}
+        <div class="words-grid">
+          {#if loading}
+            {#each Array(wordLimit) as _}<div class="drawer-placeholder" aria-hidden="true"></div>{/each}
+          {:else}
+            <button type="button" class="mini-link" onclick={() => onPick(kanji.k, keepPartId, chosenWordIdx)}>Tải lại chi tiết</button>
+          {/if}
+        </div>
+      {:else}
+        <div class="drawer-word-track" bind:this={wordTrack} onscroll={syncWordPage}
+          role="group" aria-label={namesOnly ? 'Tên riêng' : 'Từ vựng'}>
+          {#each wordPages as group, pageIndex}
+            <div class="words-grid">
+              {#each group as w, j}
+                {@const wKey = `word:${pageIndex * wordLimit + j}:${w.word}`}
+                {@const dotColor = w.kind === 'on' ? '#6ba8ff' : w.kind === 'kun' ? '#4fd1b5' : ''}
+                <button
+                  type="button"
+                  class="word-card"
+                  class:chosen={chosenWordIdx !== null && w.idx === chosenWordIdx}
+                  class:speaking={speakingKey === wKey}
+                  onclick={() => speakJa(w.reading || w.word, wKey)}
+                >
+                  {#if w.reading}
+                    <span class="word-tip" aria-hidden="true">
+                      {#if dotColor}
+                        <i style={`--tip-dot:${dotColor}`}></i>
+                      {/if}
+                      {w.reading}
+                    </span>
+                  {/if}
+                  <b lang="ja">{w.word}</b>
+                  <span class="word-gloss">
+                    {#if badgeText(w.tag)}
+                      <em class="usage-badge">{badgeText(w.tag)}</em>
+                    {/if}
+                    {w.vi ? '' : 'EN · '}{w.meaning}
+                  </span>
+                  <span class="sr-only">Nghe phát âm {w.reading || w.word}</span>
+                  <span class="word-audio" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M13 4.863c0-1.158-1.367-1.787-2.25-1.036L6.86 7.136a1.5 1.5 0 0 1-.973.357H4.5A2.5 2.5 0 0 0 2 10v4a2.5 2.5 0 0 0 2.5 2.5h1.387c.357 0 .703.128.973.357l3.89 3.309c.883.751 2.25.122 2.25-1.036z" />
+                      <path d="M16.5 8.5a5 5 0 0 1 0 7m2.8-9.5a8.5 8.5 0 0 1 0 12" />
+                    </svg>
+                  </span>
+                </button>
+              {/each}
+            </div>
+          {/each}
+        </div>
+      {/if}
     </div>
   </div>
 
