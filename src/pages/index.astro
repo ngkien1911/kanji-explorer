@@ -3,14 +3,15 @@ import BaseLayout from '@/layouts/BaseLayout.astro';
 import KanjiExplorer from '@/components/KanjiExplorer.svelte';
 
 const siteOrigin = Astro.site!.origin;
+const description = 'Tra c?u 2.383 ch? Kanji theo ?m H?n Vi?t, ngh?a ti?ng Vi?t, c?ch ??c On v? Kun. Xem th? t? n?t vi?t, 10.425 t? v?ng v? h?c theo JLPT N5?N1 ho?c WaniKani.';
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'WebSite',
   '@id': `${siteOrigin}/#website`,
   name: 'Kanji Explorer',
-  url: siteOrigin,
+  url: `${siteOrigin}/`,
   inLanguage: 'vi',
-  description: 'Từ điển và công cụ khám phá 2.383 chữ Kanji tiếng Nhật theo âm Hán Việt, JLPT N5–N1, WaniKani 1–60 và lớp học Nhật Bản.',
+  description,
   potentialAction: {
     '@type': 'SearchAction',
     target: `${siteOrigin}/?q={search_term_string}`,
@@ -20,8 +21,8 @@ const jsonLd = {
 ---
 
 <BaseLayout
-  title="Kanji Explorer · Tra cứu 2.383 Kanji Hán Việt, JLPT & WaniKani"
-  description="Từ điển Kanji tiếng Việt mở, nhẹ và nhanh: tra cứu 2.383 chữ Hán theo âm Hán Việt, nghĩa, JLPT N5–N1, WaniKani 1–60, thứ tự nét viết KanjiVG và 10.425 từ vựng."
+  title="Kanji Explorer ? T? ?i?n Kanji Nh?t Vi?t, tra c?u ?m H?n Vi?t"
+  {description}
   canonicalPath="/"
   bodyClass="app-page theme-horizon"
   jsonLd={jsonLd}
