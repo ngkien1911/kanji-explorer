@@ -133,49 +133,26 @@ const jsonLd = [
       <StrokePlayer client:visible char={item.k} paths={item.paths} />
 
       <div class="seo-hero-body">
-        <div class="seo-hero-top">
-          <div class="seo-badges">
+        <div class="hero-identity">
+          <h1>
+            <span class="hero-glyph" lang="ja">{item.k} · </span>{hv}
+          </h1>
+          {item.vi.length > 0 && (
+            <p class="seo-hero-meaning">
+              <strong>{primaryMeaning}</strong>
+              {item.vi.slice(1).map(meaning => <span class="extra-meaning">{meaning}</span>)}
+            </p>
+          )}
+          <div class="hero-level">
             <a class="seo-badge" href={`/jlpt/n${item.l}`}>
               <i style={`width:8px;height:8px;border-radius:50%;background:${JLPT_COLORS[item.l]}`}></i>
               JLPT N{item.l}
             </a>
-            {item.w && (
-              <a class="seo-badge" href={`/wanikani/${Math.floor((item.w - 1) / 10) * 10 + 1}-${Math.floor((item.w - 1) / 10) * 10 + 10}`}>
-                WaniKani {item.w}
-              </a>
-            )}
-            {item.g && gradeLabel(item.g) && (
-              <a class="seo-badge" href={`/lop/${gradeSlug(item.g)}`}>{gradeLabel(item.g)}</a>
-            )}
             <span class="seo-badge">{item.n} nét</span>
-            <a class="seo-badge" href={`/bo-thu/${item.rn}`} title={`Tra bộ thủ #${item.rn}`}>
-              Bộ <span lang="ja">{item.rad}</span> (#{item.rn})
-            </a>
-          </div>
-
-          <div class="seo-hero-actions">
-            <a class="primary-btn seo-action-btn" href={`/?kanji=${encodeURIComponent(item.k)}&kanjiLevel=N${item.l}`}>Mở trong lưới tra cứu</a>
-            <FeedbackModal
-              client:idle
-              kanjiId={item.id}
-              character={item.k}
-              reading={hv}
-              inlineTriggerLabel="Góp ý"
-            />
           </div>
         </div>
 
-        <h1>
-          <span lang="ja">{item.k}</span> · {hv}
-        </h1>
-        {item.vi.length > 0 && (
-          <p class="seo-hero-meaning">
-            <strong>{primaryMeaning}</strong>
-            {item.vi.length > 1 && <span> · {item.vi.slice(1).join(' · ')}</span>}
-          </p>
-        )}
-
-        <div class="reading-groups" style="margin:14px 0 0">
+        <div class="reading-groups">
           {cleanReadings(item.o).length > 0 && (
             <div class="reading-line">
               <span class="sound-label">On</span>
@@ -186,7 +163,7 @@ const jsonLd = [
                   lang="ja"
                   data-speak={r}
                   title="Nhấn để nghe phát âm"
-                  aria-label={`Nghe phát âm âm On ${r}`}
+                  aria-label={`Nghe phát âm On ${r}`}
                 >
                   {r}
                 </button>
@@ -203,13 +180,46 @@ const jsonLd = [
                   lang="ja"
                   data-speak={r}
                   title="Nhấn để nghe phát âm"
-                  aria-label={`Nghe phát âm âm Kun ${r}`}
+                  aria-label={`Nghe phát âm Kun ${r}`}
                 >
                   {r}
                 </button>
               ))}
             </div>
           )}
+        </div>
+
+        <div class="hero-facts">
+          <a class="seo-badge" href={`/bo-thu/${item.rn}`} title={`Tra bộ thủ #${item.rn}`}>
+            Bộ <span lang="ja">{item.rad}</span> (#{item.rn})
+          </a>
+          {item.w && (
+            <a class="seo-badge" href={`/wanikani/${Math.floor((item.w - 1) / 10) * 10 + 1}-${Math.floor((item.w - 1) / 10) * 10 + 10}`}>
+              WaniKani {item.w}
+            </a>
+          )}
+          {item.g && gradeLabel(item.g) && (
+            <a class="seo-badge" href={`/lop/${gradeSlug(item.g)}`}>{gradeLabel(item.g)}</a>
+          )}
+        </div>
+
+        <div class="seo-hero-actions">
+          <a class="primary-btn seo-action-btn" href={`/?kanji=${encodeURIComponent(item.k)}&kanjiLevel=N${item.l}`}>
+            <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5">
+              <rect x="1" y="1" width="5" height="5" rx="1" />
+              <rect x="10" y="1" width="5" height="5" rx="1" />
+              <rect x="1" y="10" width="5" height="5" rx="1" />
+              <rect x="10" y="10" width="5" height="5" rx="1" />
+            </svg>
+            Mở trong lưới tra cứu
+          </a>
+          <FeedbackModal
+            client:idle
+            kanjiId={item.id}
+            character={item.k}
+            reading={hv}
+            inlineTriggerLabel="Góp ý"
+          />
         </div>
       </div>
     </section>
