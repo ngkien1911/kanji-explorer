@@ -362,6 +362,25 @@
   }
 
   let zoomPage = $state<number | null>(null);
+  const displayedPage = $derived(zoomPage ?? page);
+
+  // Stretch the actual ticks around the held page, keeping both ends fixed.
+  // Hit testing uses the unscaled centres captured at pointerdown.
+  function lensTransform(index: number, focus: number | null, count: number) {
+    if (focus === null) return '';
+    const anchor = focus + 0.5;
+    const project = (x: number) => {
+      const d = x - anchor;
+      const span = d < 0 ? anchor : count - anchor;
+      return x + Math.sign(d) * Math.min(5, span * 0.65)
+        * (1 - Math.exp(-Math.abs(d) / 2)) * (1 - Math.abs(d) / span);
+    };
+    const left = project(index);
+    const right = project(index + 1);
+    const lift = Math.exp(-Math.abs(index - focus) / 3);
+    return `translate(${(left - index) * 100}%, ${-5 * lift}px) scale(${right - left}, ${1 + 2.25 * lift})`;
+  }
+
   function scrub(node: HTMLElement) {
     let id: number | null = null;
     let centers: number[] = [];
@@ -395,7 +414,8 @@
       if (id !== e.pointerId) return;
       move(e);
       reset();
-      goToPage(candidate);
+      const target = candidate;
+      void tick().then(() => goToPage(target));
     }
     node.addEventListener('pointerdown', begin);
     node.addEventListener('pointermove', move);
@@ -1596,7 +1616,7 @@
                 await tick();
                 jumpDialog.showModal();
                 jumpDialog.querySelector('input')?.select();
-              }}>Trang <span class="pg-num"><span bind:this={pageNumSpanEl}>{page + 1}</span></span> / {totalPages}</button> · {page * PAGE_SIZE + 1}–{Math.min(totalMatches, (page + 1) * PAGE_SIZE)} / {totalMatches.toLocaleString('vi-VN')} chữ
+              }}>Trang <span class="pg-num"><span bind:this={pageNumSpanEl}>{displayedPage + 1}</span></span> / {totalPages}</button> · {displayedPage * PAGE_SIZE + 1}–{Math.min(totalMatches, (displayedPage + 1) * PAGE_SIZE)} / {totalMatches.toLocaleString('vi-VN')} chữ
           {:else}
             0 chữ
           {/if}
@@ -1673,13 +1693,14 @@
               use:scrub
               bind:this={trackEl}
               class="track"
+              class:magnifying={zoomPage !== null}
               class:few={scrubberSegments.length <= 15}
               role="slider"
               tabindex="0"
               aria-label="Trang Kanji"
               aria-valuemin={1}
               aria-valuemax={scrubberSegments.length}
-              aria-valuenow={page + 1}
+              aria-valuenow={displayedPage + 1}
               style={`width:${Math.max(24, Math.min(72, scrubberSegments.length * 3.5 + 12))}%`}
               onpointerleave={clearPreviewSeg}
               onpointercancel={clearPreviewSeg}
@@ -1702,7 +1723,8 @@
                 <!-- svelte-ignore a11y_click_events_have_key_events -->
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
                 <i
-                  class:current={seg.page === page}
+                  class:current={seg.page === displayedPage}
+                  style:transform={lensTransform(seg.page, zoomPage, totalPages)}
                   class:past={seg.page < page}
                   style={`flex:${seg.weight};--stripe:${seg.stripe}`}
                   aria-label={seg.label}
@@ -1713,18 +1735,6 @@
               {/each}
               <span bind:this={needleEl} class="track-needle" aria-hidden="true"></span>
             </div>
-            {#if zoomPage !== null && scrubberSegments[zoomPage]}
-              <div class="zoom-strip" aria-hidden="true"
-                style:left={`clamp(92px, ${(zoomPage + 0.5) / totalPages * 100}%, 100% - 92px)`}>
-                <strong>Trang {zoomPage + 1} / {totalPages}</strong>
-                <div>
-                  {#each [-2,-1,0,1,2] as delta}
-                    {@const part = scrubberSegments[zoomPage + delta]}
-                    <span class:chosen={!delta} style:--stripe={part?.stripe ?? 'transparent'}>{part ? part.page + 1 : ''}</span>
-                  {/each}
-                </div>
-              </div>
-            {/if}
             <div
               class="track-preview"
               class:show={previewVisible}

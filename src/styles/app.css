@@ -3610,30 +3610,26 @@ body.admin-page a:focus-visible {
 }
 
 .track { touch-action: none; user-select: none; -webkit-touch-callout: none; }
-.zoom-strip {
-  position: absolute;
-  bottom: calc(100% + 12px);
-  transform: translateX(-50%);
-  z-index: 18;
-  background: #122631;
-  color: white;
-  pointer-events: none;
-  border-radius: 16px;
-  padding: 10px;
-  text-align: center;
-  box-shadow: 0 10px 30px #102a3c33;
-  font: 600 12px var(--mono);
+.track i { transform-origin: left center; }
+.track.magnifying i::before { height: 8px; opacity: .9; }
+.track.magnifying i.current::before { opacity: 1; }
+.track.magnifying i.current::after { height: 11px; width: 1px; box-shadow: 0 0 0 .5px white; }
+@media (prefers-reduced-motion: no-preference) {
+  .track.magnifying i { transition: transform 85ms ease-out; }
 }
-.zoom-strip div { display: flex; margin-top: 8px; gap: 4px; }
-.zoom-strip span { width: 28px; line-height: 26px; }
-.zoom-strip span::after { content: ''; display: block; height: 5px; background: var(--stripe); border-radius: 4px; }
-.zoom-strip .chosen { color: var(--ink); background: white; border-radius: 5px; transform: scale(1.15); }
 .level-list .short-label { display: none; }
 .seo-vocab-nav[hidden], .seo-vocab-pager[hidden] { display: none; }
 @media (max-width: 900px) {
   /* The development toolbar intercepts touches above the bottom safe area. */
   astro-dev-toolbar { display: none !important; }
   .stage .step { display: none; }
+  .deck { display: flex; flex-direction: column; }
+  .deck .deck-head { display: contents; }
+  .deck .stage { margin-top: 8px; }
+  .deck .page-info { order: 1; margin: 8px auto 0; text-align: center; }
+  .deck .scrubber-nav { order: 2; }
+  .deck:has(.magnifying) .page-jump { background: var(--ink); color: #fff; }
+  .sheet-lock .app-header { z-index: 0; }
   .window.paged { touch-action: pan-y pinch-zoom; user-select: none; }
   .deck { --row-gap: 3px; --tile-h: clamp(50px, calc((100dvh - 342px) / 7), 78px); }
   .deck .paged .tile { height: var(--tile-h); }
@@ -3647,11 +3643,11 @@ body.admin-page a:focus-visible {
   html:has(.sheet-lock), body.app-page.sheet-lock { overflow: hidden; overscroll-behavior: none; }
   body.sheet-lock .app-main { padding-bottom: 0; }
   .sheet-lock .drawer {
-    height: min(88dvh, 850px);
+    height: min(850px, calc(100dvh - 64px));
     border-radius: 22px 22px 0 0;
     overscroll-behavior: contain;
     padding-bottom: calc(22px + env(safe-area-inset-bottom));
-    box-shadow: 0 0 0 100vmax #10253259;
+    box-shadow: 0 0 0 100vmax #10253280;
   }
   .drawer .read { display: contents; }
   .drawer .focus-row { grid-template-rows: auto auto auto; gap: 8px 12px; }
@@ -3688,8 +3684,8 @@ body.admin-page a:focus-visible {
     padding: 16px; margin-bottom: 16px;
     scroll-snap-align: start; scroll-snap-stop: always;
   }
-  .kanji-detail .seo-hero { scroll-snap-align: none; min-height: calc(100dvh - 184px); gap: 14px; grid-template-columns: minmax(0,1fr); }
-  .kanji-detail .paper { align-self: center; width: min(100%, 32dvh); margin: auto; }
+  .kanji-detail .seo-hero { scroll-snap-align: none; min-height: calc(100svh - 214px); gap: 14px; grid-template-columns: minmax(0,1fr); }
+  .kanji-detail .paper { align-self: center; width: min(100%, 32svh); margin: auto; }
   .kanji-detail .seo-card-head { margin-bottom: 12px; gap: 8px; }
   .kanji-detail .seo-card-head h2 { font-size: 18px !important; }
   .kanji-detail .seo-vocab-pager { display: none; }
@@ -3697,13 +3693,21 @@ body.admin-page a:focus-visible {
   .kanji-detail .seo-word-item { min-height: 78px; padding: 8px 12px; gap: 4px; }
   .kanji-detail .seo-word-term b { font-size: 21px; }
   .kanji-detail .seo-word-gloss { padding-top: 4px; }
-  .kanji-detail #seo-vocab-section { min-height: 92dvh; }
-  .kanji-detail .seo-vocab-carousel { max-height: calc(100dvh - 152px); overflow-y: auto; }
-  .kanji-detail .seo-vocab-track { margin: 0; padding-block: 0; }
-  .kanji-detail .seo-vocab-slide { padding-block: 2px; }
-  .kanji-detail .seo-card:last-of-type { min-height: 90dvh; }
+  .kanji-detail #seo-vocab-section:has(.seo-vocab-carousel) {
+    height: calc(100svh - 32px);
+    min-height: 300px;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kanji-detail .seo-vocab-track { height: 100%; margin: 0; padding-block: 0; transition: none; }
+  .kanji-detail .seo-vocab-slide { height: 100%; padding-block: 2px; }
+  .kanji-detail .seo-word-list.fill-page { height: 100%; }
+  .kanji-detail .seo-word-list.fill-page .seo-word-item { justify-content: center; }
+  .kanji-detail .seo-word-item { max-height: calc(100svh - 170px); overflow-y: auto; }
+  .kanji-detail .seo-card:last-of-type:not(#seo-vocab-section) { min-height: 90svh; }
   .kanji-detail .seo-comp-panel:not([hidden]), .kanji-detail .seo-kanji-grid {
-    max-height: 68dvh; overflow-y: auto;
+    max-height: 68svh; overflow-y: auto;
   }
   .kanji-detail .results-grid { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 6px; }
   .kanji-detail .seo-comp-tabs { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
@@ -3721,6 +3725,7 @@ body.admin-page a:focus-visible {
   .deck-head { margin-bottom: 4px; gap: 2px; }
   .deck { --vertical: 5px; --row-gap: 1px; --tile-h: clamp(44px, calc((100dvh - 270px) / 7), 64px); }
   .app-main .deck .page-jump { min-height: 28px; }
+  .deck .page-info, .deck .stage { margin-top: 4px; }
   .scrubber-nav .track { height: 36px; }
   .deck .paged .tile b { font-size: 22px; }
   .deck .paged .tile::after { bottom: 1px; }

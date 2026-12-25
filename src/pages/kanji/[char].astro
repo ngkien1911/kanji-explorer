@@ -414,7 +414,9 @@ const jsonLd = [
           let pageBtns = [];
           let slides = [];
           let total = 0;
-          let size = 0;
+          const mobile = matchMedia('(max-width: 900px)');
+          let starts = [];
+          let geometry = '';
           let current = 0;
           let lastWidth = track.clientWidth;
           let programmaticTarget = null;
@@ -429,6 +431,7 @@ const jsonLd = [
           };
 
           const syncHeight = (idx = current) => {
+            if (mobile.matches) return;
             const slide = slides[idx];
             if (!slide) return;
             const cs = getComputedStyle(track);
@@ -450,10 +453,10 @@ const jsonLd = [
             syncHeight(idx);
           };
 
-          onVocabLayoutChange = () => syncHeight();
+          onVocabLayoutChange = () => regroup(true);
 
           requestAnimationFrame(() => track.classList.add('ready'));
-          document.fonts?.ready?.then(() => syncHeight());
+          document.fonts?.ready?.then(() => regroup(true));
 
           const goTo = (idx, smooth = true) => {
             const next = Math.max(0, Math.min(total - 1, idx));
@@ -492,12 +495,36 @@ const jsonLd = [
           }
 
           // Reuse the original word buttons, including their playback state.
-          function regroup() {
-            const count = innerWidth <= 900 ? Math.max(2, Math.min(9, Math.floor((innerHeight - 174) / 94))) : 12;
-            if (count === size) return;
-            current = Math.floor(current * size / count);
-            size = count;
-            total = Math.ceil(words.length / size);
+          function regroup(force = false) {
+            const frame = track.parentElement;
+            const key = mobile.matches ? frame.clientWidth + ':' + frame.clientHeight : 'desktop';
+            if (!force && key === geometry) return;
+            geometry = key;
+            clearProgrammatic();
+            const first = starts[current] ?? 0;
+            starts = [0];
+            if (mobile.matches) {
+              track.style.removeProperty('height');
+              // Measure once at the final slide width before distributing free space.
+              const probe = track.querySelector('.seo-word-list');
+              probe.classList.remove('fill-page');
+              probe.append(...words);
+              const gap = parseFloat(getComputedStyle(probe).rowGap);
+              const capacity = frame.clientHeight - 4;
+              let used = 0;
+              words.forEach((word, i) => {
+                const height = word.getBoundingClientRect().height;
+                if (used && used + gap + height > capacity) {
+                  starts.push(i);
+                  used = 0;
+                }
+                used += (used ? gap : 0) + height;
+              });
+            } else {
+              for (let i = 12; i < words.length; i += 12) starts.push(i);
+            }
+            total = starts.length;
+            current = starts.filter(start => start <= first).length - 1;
             slides = [];
             pageBtns = [];
             track.replaceChildren();
@@ -509,14 +536,16 @@ const jsonLd = [
               slide.setAttribute('aria-label', `Trang từ vựng ${i + 1} / ${total}`);
               const list = document.createElement('div');
               list.className = 'seo-word-list';
-              list.append(...words.slice(i * size, (i + 1) * size));
+              const end = starts[i+1] ?? words.length;
+              list.append(...words.slice(starts[i], end));
+              if (mobile.matches && (i < total - 1 || end - starts[i] >= 5)) list.classList.add('fill-page');
               slide.append(list);
               slides.push(slide);
               track.append(slide);
               const b = button.cloneNode(false);
               b.dataset.vocabPage = i;
               b.textContent = i + 1;
-              b.title = `Trang ${i+1} (từ ${i*size+1}–${Math.min(words.length,(i+1)*size)})`;
+              b.title = `Trang ${i+1} (từ ${starts[i]+1}–${end})`;
               bindPage(b, i);
               pageBtns.push(b);
               pager.append(b);
@@ -551,6 +580,7 @@ const jsonLd = [
           }, { passive: true });
 
           const snapResize = () => {
+            regroup();
             const nextWidth = track.clientWidth;
             if (nextWidth !== lastWidth) {
               lastWidth = nextWidth;
@@ -559,14 +589,11 @@ const jsonLd = [
             }
             syncHeight();
           };
-          window.addEventListener('resize', () => {
-            regroup();
-            snapResize();
-          });
+          window.addEventListener('resize', snapResize);
           if (typeof ResizeObserver !== 'undefined') {
             const ro = new ResizeObserver(snapResize);
             ro.observe(track);
-            words.forEach((word) => ro.observe(word));
+            ro.observe(track.parentElement);
           }
         }
 
@@ -585,38 +612,6 @@ const jsonLd = [
     </script>
     <script>
       import { speakJapanese } from '@/lib/speech';
-
-      // A deliberate short swipe should also advance one card. Leave inner lists
-      // and horizontal vocabulary paging to the browser.
-      const detail = document.querySelector<HTMLElement>('.kanji-detail')!;
-      const cards = Array.from(detail.querySelectorAll<HTMLElement>(':scope > .seo-card'));
-      let gesture: { x: number; y: number; index: number; inner: HTMLElement | null } | null = null;
-      detail.addEventListener('touchstart', (event) => {
-        gesture = null;
-        if (innerWidth > 900 || event.touches.length !== 1) return;
-        const touch = event.touches[0];
-        const index = cards.findIndex(card => {
-          const rect = card.getBoundingClientRect();
-          return rect.top <= innerHeight / 2 && rect.bottom >= innerHeight / 2;
-        });
-        if (index < 0 || cards[index].offsetHeight > innerHeight - 10) return;
-        const inner = (event.target as Element).closest<HTMLElement>('.seo-comp-panel, .seo-kanji-grid, .seo-vocab-carousel');
-        gesture = { x: touch.clientX, y: touch.clientY, index, inner };
-      }, { passive: true });
-      detail.addEventListener('touchend', event => {
-        if (!gesture) return;
-        const { x, y, index, inner } = gesture;
-        gesture = null;
-        const dy = y - event.changedTouches[0].clientY;
-        if (Math.abs(dy) < 65 || Math.abs(dy) < 1.5 * Math.abs(x - event.changedTouches[0].clientX)) return;
-        if (inner && inner.scrollHeight > inner.clientHeight + 1) return;
-        const next = index + Math.sign(dy);
-        if (!cards[next]) return;
-        const top = next === 0 ? 0 : cards[next].getBoundingClientRect().top + scrollY - 10;
-        requestAnimationFrame(() => window.scrollTo({
-          top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
-        }));
-      }, { passive: true });
 
       let activeBtn: HTMLElement | null = null;
       document.addEventListener('click', (e) => {
