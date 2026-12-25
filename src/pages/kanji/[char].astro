@@ -273,42 +273,22 @@ const jsonLd = [
           </div>
         </div>
         {isPagedWords ? (
-          <>
-            <div class="seo-vocab-carousel">
-              <div class="seo-vocab-track" id="seo-vocab-track">
-                {wordPages.map((pageWords, pageIdx) => (
-                  <div
-                    class="seo-vocab-slide"
-                    data-vocab-slide={pageIdx}
-                    role="tabpanel"
-                    aria-label={`Trang từ vựng ${pageIdx + 1} / ${wordPages.length}`}
-                  >
-                    <div class="seo-word-list">
-                      {pageWords.map((w) => <SeoWordCard word={w} kanjiChar={item.k} />)}
-                    </div>
+          <div class="seo-vocab-carousel">
+            <div class="seo-vocab-track" id="seo-vocab-track">
+              {wordPages.map((pageWords, pageIdx) => (
+                <div
+                  class="seo-vocab-slide"
+                  data-vocab-slide={pageIdx}
+                  role="group"
+                  aria-label={`Trang từ vựng ${pageIdx + 1} / ${wordPages.length}`}
+                >
+                  <div class="seo-word-list">
+                    {pageWords.map((w) => <SeoWordCard word={w} kanjiChar={item.k} />)}
                   </div>
-                ))}
-              </div>
+                </div>
+              ))}
             </div>
-            <div class="seo-vocab-pager" role="tablist" aria-label="Chọn trang từ vựng">
-              {wordPages.map((_, pageIdx) => {
-                const start = pageIdx * WORDS_PER_PAGE + 1;
-                const end = Math.min((pageIdx + 1) * WORDS_PER_PAGE, item.words.length);
-                return (
-                  <button
-                    type="button"
-                    role="tab"
-                    class="seo-vocab-page"
-                    data-vocab-page={pageIdx}
-                    aria-selected={pageIdx === 0 ? 'true' : 'false'}
-                    title={`Trang ${pageIdx + 1} (từ ${start}–${end})`}
-                  >
-                    {pageIdx + 1}
-                  </button>
-                );
-              })}
-            </div>
-          </>
+          </div>
         ) : (
           <div class="seo-word-list">
             {item.words.map((w) => <SeoWordCard word={w} kanjiChar={item.k} />)}
@@ -417,11 +397,8 @@ const jsonLd = [
           const nextBtn = document.getElementById('vocab-next-btn');
           const statusEl = document.getElementById('vocab-page-status');
           const words = [...track.querySelectorAll('.seo-word-item')];
-          const pager = section.querySelector('.seo-vocab-pager');
           const nav = section.querySelector('.seo-vocab-nav');
           const template = track.firstElementChild.cloneNode(false);
-          const button = pager.firstElementChild.cloneNode(false);
-          let pageBtns = [];
           let slides = [];
           let total = 0;
           const mobile = matchMedia('(max-width: 900px)');
@@ -457,9 +434,6 @@ const jsonLd = [
             if (prevBtn) prevBtn.disabled = idx <= 0;
             if (nextBtn) nextBtn.disabled = idx >= total - 1;
             if (statusEl) statusEl.textContent = `${idx + 1}/${total} - ${words.length}`;
-            pageBtns.forEach((b, i) => {
-              b.setAttribute('aria-selected', i === idx ? 'true' : 'false');
-            });
             syncHeight(idx);
           };
 
@@ -488,21 +462,15 @@ const jsonLd = [
           prevBtn?.addEventListener('click', () => goTo(current - 1));
           nextBtn?.addEventListener('click', () => goTo(current + 1));
 
-          function bindPage(b, idx) {
-            b.addEventListener('click', () => goTo(idx));
-            b.addEventListener('keydown', (e) => {
-              let target = -1;
-              if (e.key === 'ArrowRight') target = (idx + 1) % total;
-              else if (e.key === 'ArrowLeft') target = (idx - 1 + total) % total;
-              else if (e.key === 'Home') target = 0;
-              else if (e.key === 'End') target = total - 1;
-              if (target >= 0) {
-                e.preventDefault();
-                pageBtns[target].focus();
-                goTo(target);
-              }
-            });
-          }
+          nav.addEventListener('keydown', event => {
+            const target = { ArrowLeft: current - 1, ArrowRight: current + 1, Home: 0, End: total - 1 }[event.key];
+            if (target === undefined) return;
+            event.preventDefault();
+            goTo(target);
+            if (current === 0 || current === total - 1) {
+              (current === 0 ? nextBtn : prevBtn).focus({ preventScroll: true });
+            }
+          });
 
           // Reuse the original word buttons, including their playback state.
           function regroup(force = false) {
@@ -536,10 +504,8 @@ const jsonLd = [
             total = starts.length;
             current = starts.filter(start => start <= first).length - 1;
             slides = [];
-            pageBtns = [];
             track.replaceChildren();
-            pager.replaceChildren();
-            nav.hidden = pager.hidden = total < 2;
+            nav.hidden = total < 2;
             for (let i = 0; i < total; i++) {
               const slide = template.cloneNode(false);
               slide.dataset.vocabSlide = i;
@@ -552,13 +518,6 @@ const jsonLd = [
               slide.append(list);
               slides.push(slide);
               track.append(slide);
-              const b = button.cloneNode(false);
-              b.dataset.vocabPage = i;
-              b.textContent = i + 1;
-              b.title = `Trang ${i+1} (từ ${starts[i]+1}–${end})`;
-              bindPage(b, i);
-              pageBtns.push(b);
-              pager.append(b);
             }
             updateUi(current);
             track.scrollLeft = current * track.clientWidth;

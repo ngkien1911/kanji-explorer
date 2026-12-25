@@ -2460,7 +2460,6 @@ body.theme-horizon .drawer {
   .track-preview,
   .stroke-counter,
   .seo-vocab-arrow,
-  .seo-vocab-page,
   .seo-vocab-track,
   .dict-columns,
   .horizon-bg {
@@ -2784,7 +2783,7 @@ a.seo-badge:hover {
 }
 
 .seo-vocab-actions {
-  margin-left: auto;
+  flex: 1;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -2856,40 +2855,8 @@ a.seo-badge:hover {
   padding-inline: 2px;
 }
 
-.seo-vocab-pager {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 14px;
-}
-
-.seo-vocab-page {
-  min-width: 34px;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 9px;
-  background: #f4f7f9;
-  border: 1px solid rgba(15, 23, 29, 0.1);
-  color: var(--ink);
-  font: 600 12.5px/1 var(--mono);
-  font-variant-numeric: tabular-nums;
-  transition: background-color 0.14s, color 0.14s, border-color 0.14s;
-}
-
-.seo-vocab-page:hover {
-  background: #fff;
-  border-color: rgba(15, 23, 29, 0.28);
-}
-
-.seo-vocab-page[aria-selected="true"] {
-  background: var(--ink);
-  color: #fff;
-  border-color: var(--ink);
-}
-
 .seo-toggle-reading {
+  margin-left: auto;
   width: 40px;
   height: 40px;
   padding: 0;
@@ -3660,7 +3627,7 @@ body.admin-page a:focus-visible {
   .track.magnifying i { transition: transform 85ms ease-out; }
 }
 .level-list .short-label { display: none; }
-.seo-vocab-nav[hidden], .seo-vocab-pager[hidden] { display: none; }
+.seo-vocab-nav[hidden] { display: none; }
 @media (max-width: 900px) {
   /* The development toolbar intercepts touches above the bottom safe area. */
   astro-dev-toolbar { display: none !important; }
@@ -3753,7 +3720,6 @@ body.admin-page a:focus-visible {
   .seo-hero-actions .primary-btn { flex: 1; }
   .kanji-detail .seo-card-head { margin-bottom: 12px; gap: 8px; }
   .kanji-detail .seo-card-head h2 { font-size: 18px !important; }
-  .kanji-detail .seo-vocab-pager { display: none; }
   .kanji-detail .seo-word-list { grid-template-columns: minmax(0,1fr); gap: 8px; }
   .kanji-detail .seo-word-item { min-height: 78px; padding: 8px 12px; gap: 4px; }
   .kanji-detail .seo-word-term b { font-size: 21px; }
