@@ -614,6 +614,10 @@ const jsonLd = [
     </script>
     <script>
       import { speakJapanese } from '@/lib/speech';
+      import { setupCardScroll } from '@/lib/cardScroll';
+
+      const detail = document.querySelector<HTMLElement>('.kanji-detail');
+      if (detail) setupCardScroll(detail);
 
       let activeBtn: HTMLElement | null = null;
       document.addEventListener('click', (e) => {

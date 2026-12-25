@@ -475,10 +475,6 @@
             {pageCount ? `${wordPage + 1}/${pageCount} - ${totalWords}` : totalWords}
           </span>
         {/if}
-        <div class="drawer-util-links">
-          <a class="mini-link" href={kanjiHref(kanji.k)}>Chi tiết</a>
-          <button type="button" class="mini-link" onclick={() => onFeedback(kanji)}>Góp ý</button>
-        </div>
         {#if pageCount > 1}
           <button
             type="button"
@@ -499,6 +495,10 @@
             ›
           </button>
         {/if}
+        <div class="drawer-util-links">
+          <a class="mini-link" href={kanjiHref(kanji.k)}>Chi tiết</a>
+          <button type="button" class="mini-link" onclick={() => onFeedback(kanji)}>Góp ý</button>
+        </div>
       </div>
 
       {#if loading || !detail}

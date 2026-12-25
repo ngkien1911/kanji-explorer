@@ -3699,7 +3699,8 @@ body.admin-page a:focus-visible {
   }
   .level-list .seo-kanji-tile { min-height: 0; min-width: 0; height: 62px; padding: 4px 0 8px; border: 0; box-shadow: none; }
   .level-list .seo-kanji-tile .seo-kanji-char { font-size: 25px; }
-  html:has(.kanji-detail) { scroll-snap-type: y mandatory; scroll-padding-top: 10px; }
+  html:has(.kanji-detail) { scroll-padding-top: 10px; }
+  html:has(.kanji-detail):not(.card-scrolling) { scroll-snap-type: y mandatory; }
   .kanji-detail .seo-card {
     padding: 16px; margin-bottom: 16px;
     scroll-snap-align: start; scroll-snap-stop: always;
