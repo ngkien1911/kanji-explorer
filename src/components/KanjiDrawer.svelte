@@ -469,13 +469,17 @@
 
     <div class="vocab-block">
       <div class="vocab-head">
-        <h3>{namesOnly ? 'Tên riêng' : 'Từ vựng'}{#if detail && !loading}{' '}({totalWords} {namesOnly ? 'tên' : 'từ'}){/if}</h3>
+        <h3>{namesOnly ? 'Tên riêng' : 'Từ vựng'}</h3>
+        {#if detail && !loading}
+          <span class="vocab-count" aria-live="polite">
+            {pageCount ? `${wordPage + 1}/${pageCount} - ${totalWords}` : totalWords}
+          </span>
+        {/if}
         <div class="drawer-util-links">
           <a class="mini-link" href={kanjiHref(kanji.k)}>Chi tiết</a>
           <button type="button" class="mini-link" onclick={() => onFeedback(kanji)}>Góp ý</button>
         </div>
         {#if pageCount > 1}
-          <span class="vocab-count" aria-live="polite">{wordPage + 1} / {pageCount}</span>
           <button
             type="button"
             class="pager-mini"

@@ -1929,7 +1929,7 @@ body.theme-horizon .drawer {
   align-items: center;
   gap: 5px;
   flex-wrap: nowrap;
-  margin-left: 6px;
+  margin-left: auto;
 }
 
 .mini-link {
@@ -1972,8 +1972,7 @@ body.theme-horizon .drawer {
   white-space: nowrap;
 }
 
-.vocab-head .vocab-count {
-  margin-left: auto;
+.vocab-count {
   font: 500 12px/1 var(--mono);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -2757,7 +2756,13 @@ a.seo-badge:hover {
   margin-bottom: 14px;
 }
 
+#seo-vocab-section .seo-card-head {
+  justify-content: flex-start;
+  column-gap: 8px;
+}
+
 .seo-vocab-actions {
+  margin-left: auto;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -2768,14 +2773,6 @@ a.seo-badge:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-}
-
-.seo-vocab-status {
-  font: 600 12px/1 var(--mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-  min-width: 38px;
-  text-align: center;
 }
 
 .seo-vocab-arrow {
@@ -2871,15 +2868,14 @@ a.seo-badge:hover {
 }
 
 .seo-toggle-reading {
-  height: 34px;
-  padding: 0 12px;
-  font-size: 12.5px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
 }
 
-.seo-toggle-reading[aria-pressed="true"] {
-  background: var(--ink);
-  color: #fff;
-  border-color: var(--ink);
+.seo-toggle-reading[aria-pressed="false"] .eye-closed,
+.seo-toggle-reading[aria-pressed="true"] .eye-open {
+  display: none;
 }
 
 .seo-comp-tabs {
@@ -3484,9 +3480,6 @@ body.admin-page a:focus-visible {
     flex-wrap: wrap;
     height: auto;
     row-gap: 6px;
-  }
-  .drawer-util-links {
-    margin-left: 0;
   }
   .words-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
