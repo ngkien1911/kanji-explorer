@@ -29,7 +29,14 @@ const jsonLd = {
 >
   <KanjiExplorer client:load />
 
-  <nav class="home-seo-strip sr-only" aria-label="Danh mục từ điển Kanji">
+  <section id="dictionary-guide" popover="auto" aria-labelledby="guide-title">
+    <button type="button" popovertarget="dictionary-guide" popovertargetaction="hide" aria-label="Đóng hướng dẫn">×</button>
+    <h2 id="guide-title">Tra cứu với Kanji Explorer</h2>
+    <p>Chọn <strong>Kanji</strong> để tra chữ Nhật, hoặc <strong>Nghĩa</strong> để tìm bằng tiếng Việt và âm Hán Việt.</p>
+    <p>Ví dụ, <a href="/kanji/木" lang="ja">木</a> (mộc) là cây. Hai chữ 木 ghép thành
+      <a href="/kanji/林" lang="ja">林</a> (lâm), ba chữ 木 tạo thành <a href="/kanji/森" lang="ja">森</a> (sâm).
+      Mở từng chữ để xem thứ tự nét viết, cách đọc và từ vựng.</p>
+    <nav aria-label="Danh mục từ điển Kanji">
     <a href="/jlpt/n5">JLPT N5</a>
     <a href="/jlpt/n4">JLPT N4</a>
     <a href="/jlpt/n3">JLPT N3</a>
@@ -39,5 +46,6 @@ const jsonLd = {
     <a href="/lop/1">Lớp 1–6</a>
     <a href="/bo-thu">214 Bộ thủ</a>
     <a href="/credits">Nguồn &amp; Giấy phép</a>
-  </nav>
+    </nav>
+  </section>
 </BaseLayout>

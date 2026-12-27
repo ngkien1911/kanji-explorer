@@ -24,6 +24,7 @@
     SCALE_CHOICES,
     gradeLabel,
     gradeSlug,
+    kanjiHref,
     readingLabel,
     readingList,
     wkBandSlug,
@@ -1344,10 +1345,15 @@
 <HorizonBackground level={activeBgLevel} motion={horizonMotion} />
 
 <header class="app-header" inert={sheetOpen}>
-  <a class="brand" href="/">
-    <b class="brand-mark">字</b>
-    <h1 style="font:inherit;margin:0">Kanji Explorer<span class="sr-only"> · Từ điển Kanji tiếng Việt</span></h1>
-  </a>
+  <div class="brand">
+    <a class="brand-mark" href="/" aria-label="Trang chủ Kanji Explorer">字</a>
+    <div>
+      <h1 style="font:inherit;margin:0"><a href="/">Kanji Explorer</a></h1>
+      <button class="dictionary-trigger" type="button" popovertarget="dictionary-guide">
+        Từ điển Kanji Nhật Việt <span aria-hidden="true">⌄</span>
+      </button>
+    </div>
+  </div>
 
   <div class="header-center">
     <div class="search-box" role="search" aria-label="Tra cứu Kanji">
@@ -1658,11 +1664,11 @@
           >
             <div bind:this={gridEl} class="grid">
               {#each visibleChars as d, i (i)}
-                <button
-                  type="button"
+                <a
+                  href={kanjiHref(d.k)}
                   class="tile"
                   class:on={selectedChar === d.k}
-                  aria-pressed={selectedChar === d.k}
+                  aria-current={selectedChar === d.k ? 'true' : undefined}
                   aria-label={[d.k, readingLabel(d), d.vi[0] || d.en[0], `N${d.l}`, d.w ? `WK ${d.w}` : '', gradeLabel(d.g)].filter(Boolean).join(' · ')}
                   title={[d.k, readingLabel(d), d.vi[0] || d.en[0], `N${d.l}`, d.w ? `WK ${d.w}` : '', gradeLabel(d.g)].filter(Boolean).join(' · ')}
                   style={`--c:${JLPT_COLORS[d.l]};--p:${d.r ? Math.max(0.25, 1 - d.r / 2550) : 0.35}`}
@@ -1670,11 +1676,15 @@
                   onpointerdown={() => prefetchDetail(d.k)}
                   onfocus={() => prefetchDetail(d.k)}
                   onpointerleave={cancelWarmup}
-                  onclick={() => openKanji(d.k)}
+                  onclick={(event) => {
+                    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                    event.preventDefault();
+                    openKanji(d.k);
+                  }}
                 >
                   <b lang="ja">{d.k}</b>
                   <span>{readingLabel(d)}</span>
-                </button>
+                </a>
               {/each}
             </div>
             <div bind:this={seamEl} class="carousel-seam" aria-hidden="true"></div>

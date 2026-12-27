@@ -3059,37 +3059,45 @@ a.seo-badge:hover {
   text-decoration: underline;
 }
 
-/* Subtle crawl links at bottom of home page */
-.home-seo-strip.sr-only {
-  position: fixed;
-  top: 0;
-  left: 0;
+/* Home dictionary guide */
+.app-header .brand a, a.tile { text-decoration: none; }
+.app-header .brand-mark { font-weight: 700; }
+.dictionary-trigger {
+  display: block;
+  margin-top: 3px;
   padding: 0;
-  margin: 0;
-  gap: 0;
+  color: #375669;
+  font: 600 11px/1.25 var(--ui);
 }
-
-.home-seo-strip {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 14px;
-  padding: 8px 16px 12px;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.home-seo-strip a {
-  text-decoration: none;
-  font-weight: 600;
-}
-
-.home-seo-strip a:hover {
+.dictionary-trigger:hover { text-decoration: underline; }
+#dictionary-guide {
+  margin: auto;
+  width: min(460px, 92vw);
+  max-height: 85dvh;
+  padding: 24px;
+  border: 1px solid #d4dfe6;
+  border-radius: 18px;
   color: var(--ink);
-  text-decoration: underline;
+  background: #fff;
+  box-shadow: 0 16px 60px #13293626;
+  font: 500 15px/1.6 var(--ui);
+}
+#dictionary-guide::backdrop { background: #122c4038; }
+#dictionary-guide h2 { font-size: 19px; margin: 0 32px 12px 0; }
+#dictionary-guide button { float: right; font-size: 24px; line-height: 1; }
+#dictionary-guide p { margin: 0 0 14px; }
+#dictionary-guide a { color: #155579; font-weight: 700; }
+#dictionary-guide nav { display: flex; flex-wrap: wrap; gap: 8px; }
+#dictionary-guide nav a {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #edf5fa;
+  font-size: 13px;
+  text-decoration: none;
+}
+#dictionary-guide nav a:hover { background: #d7ecfa; }
+@media (max-width: 400px) {
+  .dictionary-trigger { font-size: 10px; }
 }
 
 /* ==================== Admin Dashboard (Japanese-Swiss Typography) ==================== */
