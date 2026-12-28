@@ -8,7 +8,15 @@ const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'WebSite',
   '@id': `${siteOrigin}/#website`,
-  name: 'Kanji Explorer',
+  name: 'NikaGlow',
+  alternateName: 'Kanji Explorer',
+  publisher: {
+    '@type': 'Organization',
+    '@id': `${siteOrigin}/#organization`,
+    name: 'NikaGlow',
+    url: `${siteOrigin}/`,
+    logo: `${siteOrigin}/icon-512.png`,
+  },
   url: `${siteOrigin}/`,
   inLanguage: 'vi',
   description,
@@ -21,7 +29,7 @@ const jsonLd = {
 ---
 
 <BaseLayout
-  title="Kanji Explorer – Từ điển Kanji Nhật Việt, tra cứu âm Hán Việt"
+  title="Kanji Explorer – Từ điển Kanji Nhật Việt | NikaGlow"
   {description}
   canonicalPath="/"
   bodyClass="app-page theme-horizon"
@@ -31,7 +39,7 @@ const jsonLd = {
 
   <section id="dictionary-guide" popover="auto" aria-labelledby="guide-title">
     <button type="button" popovertarget="dictionary-guide" popovertargetaction="hide" aria-label="Đóng hướng dẫn">×</button>
-    <h2 id="guide-title">Tra cứu với Kanji Explorer</h2>
+    <h2 id="guide-title">Tra cứu với Kanji Explorer của NikaGlow</h2>
     <p>Chọn <strong>Kanji</strong> để tra chữ Nhật, hoặc <strong>Nghĩa</strong> để tìm bằng tiếng Việt và âm Hán Việt.</p>
     <p>Ví dụ, <a href="/kanji/木" lang="ja">木</a> (mộc) là cây. Hai chữ 木 ghép thành
       <a href="/kanji/林" lang="ja">林</a> (lâm), ba chữ 木 tạo thành <a href="/kanji/森" lang="ja">森</a> (sâm).

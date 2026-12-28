@@ -7,7 +7,7 @@ import { loadEnv } from 'vite';
 
 const env = loadEnv(process.env.NODE_ENV || 'production', process.cwd(), 'PUBLIC_SITE_URL');
 export default defineConfig({
-  site: process.env.PUBLIC_SITE_URL || env.PUBLIC_SITE_URL || 'https://kanji-explorer-phi.vercel.app',
+  site: process.env.PUBLIC_SITE_URL || env.PUBLIC_SITE_URL || 'https://nikaglow.io.vn',
   output: 'static',
   adapter: vercel({
     webAnalytics: { enabled: true },
