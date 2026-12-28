@@ -1346,11 +1346,11 @@
 
 <header class="app-header" inert={sheetOpen}>
   <div class="brand">
-    <a class="brand-mark" href="/" aria-label="Trang chủ Kanji Explorer">字</a>
-    <div>
-      <h1 style="font:inherit;margin:0"><a href="/">Kanji Explorer</a></h1>
-      <button class="dictionary-trigger" type="button" popovertarget="dictionary-guide">
-        Từ điển Kanji Nhật Việt <span aria-hidden="true">⌄</span>
+    <a class="brand-mark" href="/" aria-label="Trang chủ NikaGlow"><img src="/favicon.svg" alt="" width="38" height="38" /></a>
+    <div class="brand-stack">
+      <h1 class="brand-name" style="margin:0"><a href="/">Nika<span class="glow">Glow</span></a></h1>
+      <button class="dictionary-trigger brand-tool" type="button" popovertarget="dictionary-guide">
+        Kanji Explorer <span aria-hidden="true">⌄</span>
       </button>
     </div>
   </div>

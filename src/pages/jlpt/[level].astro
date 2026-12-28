@@ -53,7 +53,7 @@ const jsonLd = [
 <BaseLayout {jsonLd} bodyClass="kanji-page theme-horizon" jlptLevel={level} {title} {description} canonicalPath={`/jlpt/n${level}`}>
   <HorizonBackground client:load {level} usePreferences />
   <header class="seo-header">
-    <a class="brand" href="/"><b class="brand-mark">字</b><span>Kanji Explorer</span></a>
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><img src="/favicon.svg" alt="" width="38" height="38" /></span><span class="brand-stack"><span class="brand-name">Nika<span class="glow">Glow</span></span><span class="brand-tool">Kanji Explorer</span></span></a>
     <nav class="seo-nav">
       <a href="/">Tra cứu lưới</a>
       {[5, 4, 3, 2, 1].map((n) => (

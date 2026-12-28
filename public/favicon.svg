@@ -1,18 +1,60 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#1d313d" />
-      <stop offset="100%" stop-color="#0f171d" />
+    <clipPath id="card">
+      <rect width="64" height="64" rx="16" />
+    </clipPath>
+    <linearGradient id="bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1b3141" />
+      <stop offset="55%" stop-color="#0f1d28" />
+      <stop offset="100%" stop-color="#091219" />
+    </linearGradient>
+    <radialGradient id="skyGlow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(49 14) rotate(132) scale(44)">
+      <stop offset="0%" stop-color="#76cbff" stop-opacity="0.52" />
+      <stop offset="55%" stop-color="#2c92e8" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#0f1d28" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="mintGlow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(13 56) rotate(-35) scale(36)">
+      <stop offset="0%" stop-color="#48e2d0" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#0f1d28" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="orbHalo" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(45.5 19) scale(13)">
+      <stop offset="0%" stop-color="#9fe8ff" stop-opacity="0.72" />
+      <stop offset="45%" stop-color="#58b9ff" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#58b9ff" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="diag" x1="18.5" y1="19" x2="45.5" y2="45.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="65%" stop-color="#bfe7ff" />
+      <stop offset="100%" stop-color="#6cc7ff" />
+    </linearGradient>
+    <linearGradient id="stemR" x1="45.5" y1="29.5" x2="45.5" y2="45.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7dd0ff" />
+      <stop offset="100%" stop-color="#38a6f0" />
+    </linearGradient>
+    <linearGradient id="orb" x1="42" y1="15.5" x2="49" y2="22.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f2fbff" />
+      <stop offset="55%" stop-color="#9be5ff" />
+      <stop offset="100%" stop-color="#49b9ff" />
+    </linearGradient>
+    <linearGradient id="rim" x1="4" y1="2" x2="60" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.34" />
+      <stop offset="45%" stop-color="#96cafc" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#48e2d0" stop-opacity="0.2" />
     </linearGradient>
   </defs>
-  <rect width="64" height="64" rx="14" fill="url(#bg)" />
-  <text
-    x="32"
-    y="45"
-    text-anchor="middle"
-    font-family="Noto Sans JP, Yu Gothic, Meiryo, sans-serif"
-    font-size="38"
-    font-weight="700"
-    fill="#ffffff"
-  >字</text>
+
+  <g clip-path="url(#card)">
+    <rect width="64" height="64" fill="url(#bg)" />
+    <rect width="64" height="64" fill="url(#skyGlow)" />
+    <rect width="64" height="64" fill="url(#mintGlow)" />
+    <path d="M-4 49 Q32 35 68 49" stroke="#a6ddff" stroke-opacity="0.18" stroke-width="1.4" />
+    <circle cx="45.5" cy="19" r="13" fill="url(#orbHalo)" />
+
+    <path d="M18.5 45.5V19.5" stroke="#ffffff" stroke-width="6.6" stroke-linecap="round" />
+    <path d="M45.5 45.5V29.5" stroke="url(#stemR)" stroke-width="6.6" stroke-linecap="round" />
+    <path d="M18.5 19.5L45.5 45.5" stroke="url(#diag)" stroke-width="6.6" stroke-linecap="round" stroke-linejoin="round" />
+    <circle cx="45.5" cy="19" r="4.1" fill="url(#orb)" />
+  </g>
+
+  <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="15.25" stroke="url(#rim)" stroke-width="1.5" />
 </svg>

@@ -284,14 +284,43 @@ body.theme-horizon .app-header {
 .brand-mark {
   width: 38px;
   height: 38px;
-  border-radius: 9px;
-  background: linear-gradient(155deg, #1b2832, #0b1217);
-  color: #fff;
-  font: 700 22px/1 var(--jp);
-  display: grid;
+  border-radius: 10px;
+  background: none;
+  display: inline-grid;
   place-items: center;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 4px 12px rgba(15, 23, 29, 0.18);
+  overflow: hidden;
+  box-shadow: 0 5px 14px -4px rgba(15, 29, 40, 0.34);
   flex: none;
+}
+
+.brand-mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.brand-stack {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+.brand-name {
+  font: 800 20px/1.05 var(--ui);
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+
+.brand-name .glow {
+  color: #0e67a3;
+}
+
+.brand-tool {
+  margin-top: 2px;
+  color: #375669;
+  font: 600 11.5px/1.2 var(--ui);
+  letter-spacing: -0.005em;
 }
 
 .header-center {

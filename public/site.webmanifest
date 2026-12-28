@@ -1,7 +1,7 @@
 {
-  "name": "Kanji Explorer – Từ điển Kanji Nhật Việt | NikaGlow",
+  "name": "NikaGlow – Kanji Explorer | Từ điển Kanji Nhật Việt",
   "description": "Tra cứu âm Hán Việt, nghĩa, cách đọc và thứ tự nét viết. Học Kanji theo JLPT N5–N1 và WaniKani.",
-  "short_name": "Kanji Explorer",
+  "short_name": "NikaGlow",
   "lang": "vi",
   "start_url": "/",
   "display": "standalone",
