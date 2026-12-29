@@ -5,7 +5,7 @@ import { getSsgData } from '@/lib/ssg';
 
 const { radicals } = getSsgData();
 const siteOrigin = Astro.site!.origin;
-const title = 'Bảng 214 Bộ thủ Khang Hy | Kanji Explorer';
+const title = 'Bảng 214 Bộ thủ Khang Hy | NikaGlow';
 const description = 'Tra cứu đầy đủ 214 bộ thủ Khang Hy sắp theo số nét (1–17 nét), kèm âm Hán Việt, nghĩa và danh sách chữ Kanji thuộc từng bộ.';
 const byStrokes = new Map<number, typeof radicals>();
 for (const r of radicals) {
@@ -43,6 +43,7 @@ const jsonLd = [
       <a href="/">Tra cứu lưới</a>
       <a href="/jlpt/n5">JLPT N5–N1</a>
       <a href="/credits">Nguồn</a>
+      <a href="/gioi-thieu">Về NikaGlow</a>
     </nav>
   </header>
 

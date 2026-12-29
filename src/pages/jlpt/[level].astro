@@ -24,7 +24,7 @@ interface Props {
 }
 
 const { level, items } = Astro.props;
-const title = `Danh sách ${items.length} Kanji JLPT N${level} | Kanji Explorer`;
+const title = `Danh sách ${items.length} Kanji JLPT N${level} | NikaGlow`;
 const description = `Danh sách JLPT N${level} của Kanji Explorer gồm ${items.length} chữ, trong đó có ${items.slice(0,3).map(k => k.k + ' (' + readingLabel(k) + ')').join(', ')}. Chọn một chữ để xem nghĩa, cách đọc On và Kun, thứ tự nét và từ ví dụ.`;
 const siteOrigin = Astro.site!.origin;
 const pagePath = `/jlpt/n${level}`;
@@ -142,7 +142,7 @@ const jsonLd = [
   </script>
 
   <footer class="seo-footer">
-    <span>Kanji Explorer · JLPT N{level} ({items.length} chữ)</span>
+    <span><a href="/gioi-thieu">NikaGlow</a> · Kanji Explorer · JLPT N{level} ({items.length} chữ)</span>
     <a href="/credits">Nguồn &amp; Giấy phép</a>
   </footer>
 </BaseLayout>

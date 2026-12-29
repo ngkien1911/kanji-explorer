@@ -1,4 +1,18 @@
 {
+  "redirects": [
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "kanji-explorer-phi.vercel.app" }],
+      "destination": "https://nikaglow.io.vn/",
+      "statusCode": 301
+    },
+    {
+      "source": "/:path((?:kanji|jlpt|lop|wanikani|bo-thu|credits|gioi-thieu)(?:/.*)?)",
+      "has": [{ "type": "host", "value": "kanji-explorer-phi.vercel.app" }],
+      "destination": "https://nikaglow.io.vn/:path",
+      "statusCode": 301
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",

@@ -62,7 +62,7 @@ const componentGroups = (item.chips || [])
   });
 const hv = readingLabel(item);
 const primaryMeaning = item.vi[0];
-const title = `${item.k} (${hv}) nghĩa là gì? ${primaryMeaning} · JLPT N${item.l} | Kanji Explorer`;
+const title = `${item.k} (${hv}) nghĩa là gì? ${primaryMeaning} · JLPT N${item.l} | NikaGlow`;
 const summary = `Chữ ${item.k} có nghĩa là “${primaryMeaning}”${item.h ? `, đọc theo âm Hán Việt là ${readingList(item)}` : ''}. Chữ này có ${item.n} nét, thuộc bộ ${item.rad} và được xếp vào nhóm JLPT N${item.l} trong từ điển.`;
 const readings = [ ['On', cleanReadings(item.o)], ['Kun', cleanReadings(item.u)] ] as const;
 const description = [summary, ...readings.filter(([, list]) => list.length)
@@ -605,7 +605,7 @@ const jsonLd = [
   </main>
 
   <footer class="seo-footer">
-    <span>Kanji Explorer · {item.id} · Nguồn OpenJLPT, JMdict, KANJIDIC2, WaniKani, KanjiVG</span>
+    <span><a href="/gioi-thieu">NikaGlow</a> · Kanji Explorer · {item.id} · Nguồn OpenJLPT, JMdict, KANJIDIC2, WaniKani, KanjiVG</span>
     <span style="display:flex;gap:14px">
       <a href="/jlpt/n5">N5</a>
       <a href="/jlpt/n4">N4</a>

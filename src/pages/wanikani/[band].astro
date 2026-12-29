@@ -33,7 +33,7 @@ const { band, label, items } = Astro.props;
 const slug = wkBandSlug(band);
 const pagePath = `/wanikani/${slug}`;
 const siteOrigin = Astro.site!.origin;
-const title = `Kanji WaniKani ${label} (${items.length} chữ) | Kanji Explorer`;
+const title = `Kanji WaniKani ${label} (${items.length} chữ) | NikaGlow`;
 const description = `Danh sách ${items.length} chữ Kanji thuộc nhóm WaniKani ${label}, kèm âm Hán Việt, cấp JLPT và thứ tự nét viết.`;
 const jsonLd = [
   {
@@ -93,7 +93,7 @@ const jsonLd = [
   </main>
 
   <footer class="seo-footer">
-    <span>Kanji Explorer · WaniKani {label}</span>
+    <span><a href="/gioi-thieu">NikaGlow</a> · Kanji Explorer · WaniKani {label}</span>
     <a href="/credits">Nguồn &amp; Giấy phép</a>
   </footer>
 </BaseLayout>

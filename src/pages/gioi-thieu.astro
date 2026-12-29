@@ -1,0 +1,65 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import HorizonBackground from '@/components/HorizonBackground.svelte';
+
+const origin = Astro.site!.origin;
+const title = 'Giới thiệu NikaGlow – Công cụ học tiếng Nhật cho người Việt';
+const description = 'Tìm hiểu cách dùng Kanji Explorer của NikaGlow để tra âm Hán Việt, xem cách viết và học từ vựng qua ví dụ tiếng Nhật.';
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'AboutPage',
+  name: title,
+  description,
+  url: `${origin}/gioi-thieu`,
+  inLanguage: 'vi',
+  isPartOf: { '@id': `${origin}/#website` },
+  mainEntity: {
+    '@type': 'Organization',
+    '@id': `${origin}/#organization`,
+    name: 'NikaGlow',
+    url: `${origin}/`,
+    logo: `${origin}/icon-512.png`,
+  },
+};
+---
+<BaseLayout canonicalPath="/gioi-thieu" {title} {description} {jsonLd} bodyClass="kanji-page theme-horizon">
+  <HorizonBackground client:load level={0} usePreferences />
+  <header class="seo-header">
+    <a class="brand" href="/">
+      <span class="brand-mark"><img src="/favicon.svg" alt="" width="38" height="38" /></span>
+      <span class="brand-name">Nika<span class="glow">Glow</span></span>
+    </a>
+    <nav class="seo-nav" aria-label="Điều hướng chính">
+      <a href="/">Kanji Explorer</a>
+      <a href="/credits">Nguồn dữ liệu</a>
+    </nav>
+  </header>
+  <main class="seo-shell about">
+    <article class="seo-card">
+      <h1>Giới thiệu NikaGlow</h1>
+      <p>NikaGlow phát triển các công cụ học tiếng Nhật cho người Việt. Với <a href="/">Kanji Explorer</a>, bạn có thể tra 2.383 chữ Kanji và tìm hiểu cách dùng qua 10.425 từ vựng.</p>
+      <h2>Từ một âm Hán Việt đến một từ tiếng Nhật</h2>
+      <p>Bạn nhớ từ “học sinh” nhưng chưa biết viết bằng tiếng Nhật? Trong Kanji Explorer, chọn <strong>Nghĩa</strong> rồi nhập “học”. Mở chữ <a href="/kanji/学" lang="ja">学</a> để xem cách đọc và thứ tự nét viết.</p>
+      <p>Ghép <a href="/kanji/学" lang="ja">学</a> (học) với <a href="/kanji/生" lang="ja">生</a> (sinh), bạn có <ruby lang="ja">学生<rt>がくせい</rt></ruby>. Trong tiếng Nhật, từ này thường dùng để chỉ sinh viên. Âm Hán Việt giúp bạn nhớ mặt chữ, còn ngữ cảnh giúp bạn chọn nghĩa phù hợp.</p>
+      <h2>Chọn cách học</h2>
+      <ul>
+        <li>Mới bắt đầu? Hãy thử <a href="/jlpt/n5">80 chữ Kanji N5</a>.</li>
+        <li>Nhớ một phần của chữ? Tìm theo <a href="/bo-thu">214 bộ thủ</a>.</li>
+        <li>Muốn học theo chương trình Nhật Bản? Bắt đầu từ <a href="/lop/1">Kanji lớp 1</a>.</li>
+      </ul>
+      <h2>Dữ liệu và góp ý</h2>
+      <p>Xem <a href="/credits">nguồn dữ liệu và giấy phép</a> để biết xuất xứ của từ vựng, cách đọc và nét viết. Nếu thấy nội dung cần sửa, hãy dùng nút <strong>Góp ý website</strong> trên <a href="/">trang tra cứu</a>.</p>
+    </article>
+  </main>
+</BaseLayout>
+<style>
+  .about { max-width: 790px; line-height: 1.75; }
+  article { padding: clamp(20px, 5vw, 48px); }
+  h1, h2 { line-height: 1.3; letter-spacing: -.025em; }
+  h1 { font-size: clamp(26px, 5vw, 38px); }
+  h2 { margin-top: 1.5em; font-size: 1.25rem; }
+  p, ul { margin-top: .7em; }
+  ul { padding-left: 1.25em; }
+  article a { color: #0e6096; text-underline-offset: .18em; }
+  a[lang="ja"], ruby { font: 600 1.2em var(--jp); }
+</style>

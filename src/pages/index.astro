@@ -3,13 +3,13 @@ import BaseLayout from '@/layouts/BaseLayout.astro';
 import KanjiExplorer from '@/components/KanjiExplorer.svelte';
 
 const siteOrigin = Astro.site!.origin;
-const description = 'Tra cứu 2.383 chữ Kanji theo âm Hán Việt, nghĩa tiếng Việt, cách đọc On và Kun. Xem thứ tự nét viết, 10.425 từ vựng và học theo JLPT N5–N1 hoặc WaniKani.';
+const description = 'NikaGlow giúp bạn tra cứu 2.383 chữ Kanji theo âm Hán Việt, nghĩa tiếng Việt, cách đọc On và Kun. Xem thứ tự nét viết, 10.425 từ vựng và học theo JLPT N5–N1 hoặc WaniKani.';
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'WebSite',
   '@id': `${siteOrigin}/#website`,
   name: 'NikaGlow',
-  alternateName: 'Kanji Explorer',
+  about: { '@id': `${siteOrigin}/#organization` },
   publisher: {
     '@type': 'Organization',
     '@id': `${siteOrigin}/#organization`,
@@ -29,7 +29,7 @@ const jsonLd = {
 ---
 
 <BaseLayout
-  title="Kanji Explorer – Từ điển Kanji Nhật Việt | NikaGlow"
+  title="NikaGlow – Kanji Explorer · Từ điển Kanji Nhật Việt"
   {description}
   canonicalPath="/"
   bodyClass="app-page theme-horizon"
@@ -54,6 +54,7 @@ const jsonLd = {
     <a href="/wanikani/1-10">WaniKani</a>
     <a href="/lop/1">Lớp 1–6</a>
     <a href="/bo-thu">214 Bộ thủ</a>
+    <a href="/gioi-thieu">Giới thiệu NikaGlow</a>
     <a href="/credits">Nguồn &amp; Giấy phép</a>
     </nav>
   </section>

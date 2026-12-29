@@ -31,7 +31,7 @@ const { grade, fullLabel, items } = Astro.props;
 const slug = gradeSlug(grade);
 const pagePath = `/lop/${slug}`;
 const siteOrigin = Astro.site!.origin;
-const title = `Kanji ${fullLabel} Nhật Bản (${items.length} chữ) | Kanji Explorer`;
+const title = `Kanji ${fullLabel} Nhật Bản (${items.length} chữ) | NikaGlow`;
 const description = `Danh sách ${items.length} chữ Kanji nhóm ${fullLabel} theo chuẩn giáo dục Nhật Bản (KANJIDIC2), kèm âm Hán Việt, cấp JLPT và WaniKani.`;
 const jsonLd = [
   {
@@ -91,7 +91,7 @@ const jsonLd = [
   </main>
 
   <footer class="seo-footer">
-    <span>Kanji Explorer · {fullLabel}</span>
+    <span><a href="/gioi-thieu">NikaGlow</a> · Kanji Explorer · {fullLabel}</span>
     <a href="/credits">Nguồn &amp; Giấy phép</a>
   </footer>
 </BaseLayout>

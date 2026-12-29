@@ -1,4 +1,8 @@
-# Kanji Explorer Web (`Astro 5 + Svelte 5 + Vercel + Supabase`)
+# NikaGlow · Kanji Explorer
+
+[Tra cứu Kanji trên NikaGlow](https://nikaglow.io.vn/) theo âm Hán Việt, nghĩa tiếng Việt và cấp độ JLPT. Xem [giới thiệu](https://nikaglow.io.vn/gioi-thieu) hoặc bắt đầu với [80 chữ Kanji N5](https://nikaglow.io.vn/jlpt/n5).
+
+## Astro 5 · Svelte 5 · Vercel · Supabase
 
 Phiên bản web production tối ưu SEO, tải siêu nhẹ theo chunk và sẵn sàng dashboard quản trị traffic + feedback người dùng. Giữ nguyên hoàn toàn mốc MVP `../ui-preference/kanji-explorer/v43/` làm chuẩn đối chiếu.
 
