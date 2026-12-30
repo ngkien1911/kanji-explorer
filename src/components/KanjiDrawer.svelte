@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pullToDismiss } from '@/lib/pullToDismiss';
   import { onDestroy } from 'svelte';
   import gsap from 'gsap';
   import Lenis from 'lenis';
@@ -163,7 +164,7 @@
 
 </script>
 
-<section class="drawer" aria-busy={loading || metaPending} class:revealed={deferred && !!detail} class:opening class:closing aria-label={`Chi tiết chữ ${kanji.k}`}>
+<section use:pullToDismiss={() => onClose()} class="drawer" aria-busy={loading || metaPending} class:revealed={deferred && !!detail} class:opening class:closing aria-label={`Chi tiết chữ ${kanji.k}`}>
   <button type="button" class="drawer-close" onclick={onClose} aria-label="Đóng thông tin" title="Đóng (Esc)">
     <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
       <path d="m18 6-12 12M6 6l12 12" />

@@ -219,30 +219,44 @@
     return {
       y: style.transform === 'none' ? 0 : new DOMMatrixReadOnly(style.transform).m42,
       opacity: Number(style.opacity),
+      dim: Number(getComputedStyle(el.parentElement?.querySelector('.sheet-backdrop') ?? el).opacity),
     };
   }
 
   function slideDrawer(deck: HTMLElement | null, drawer: HTMLElement, dy: number, sy: number,
-    start: { y: number; opacity: number }, closing: boolean, finish: () => void) {
-    const duration = closing ? DRAWER_CLOSE_MS : DRAWER_OPEN_MS;
-    // Mobile sheets overlay a stationary grid.
-    const backdrop = !deck && mainEl?.querySelector('.sheet-backdrop');
-    const endY = closing ? (deck ? 52 : 96) : 0;
-    const endOpacity = closing ? 0 : 1;
-    deck?.classList.add('animating');
-    const motion = [drawer.animate([
-      { transform: `translate3d(0,${start.y}px,0)`, opacity: start.opacity },
-      { transform: `translate3d(0,${endY}px,0)`, opacity: endOpacity },
-    ], { duration, easing: MOTION_EASE, fill: 'both' })];
-    if (backdrop) {
-      motion.push(backdrop.animate([{ opacity: start.opacity }, { opacity: endOpacity }],
-        { duration, easing: MOTION_EASE, fill: 'both' }));
-    }
-    if (deck && (Math.abs(dy) > 1 || Math.abs(sy - 1) > 0.005)) {
-      motion.push(deck.animate([
-        { transform: `translate3d(0,${dy}px,0) scaleY(${sy})` },
-        { transform: 'translate3d(0,0,0) scaleY(1)' },
+    start: { y: number; opacity: number; dim?: number } | null, closing: boolean, finish: () => void) {
+    const motion: Animation[] = [];
+    if (!deck) {
+      // Only the scrim fades. Use percentages so a full slide needs no layout read.
+      const remaining = start?.dim ?? 0;
+      const options: KeyframeAnimationOptions = {
+        duration: closing ? Math.max(100, 260 * remaining) : 330,
+        easing: !closing ? 'cubic-bezier(.18,.8,.25,1)'
+          : remaining < 1 ? 'cubic-bezier(.2,.5,.5,1)' : 'cubic-bezier(.32,0,.67,.4)',
+        fill: 'both',
+      };
+      const from = start ? start.y + 'px' : '100%';
+      motion.push(drawer.animate([
+        { transform: 'translate3d(0,' + from + ',0)' },
+        { transform: closing ? 'translate3d(0,100%,0)' : 'translate3d(0,0,0)' },
+      ], options));
+      const backdrop = mainEl?.querySelector('.sheet-backdrop');
+      if (backdrop) {
+        motion.push(backdrop.animate([{ opacity: start?.dim ?? 0 }, { opacity: closing ? 0 : 1 }], options));
+      }
+    } else if (start) {
+      const duration = closing ? DRAWER_CLOSE_MS : DRAWER_OPEN_MS;
+      deck.classList.add('animating');
+      motion.push(drawer.animate([
+        { transform: `translate3d(0,${start.y}px,0)`, opacity: start.opacity },
+        { transform: `translate3d(0,${closing ? 52 : 0}px,0)`, opacity: closing ? 0 : 1 },
       ], { duration, easing: MOTION_EASE, fill: 'both' }));
+      if (Math.abs(dy) > 1 || Math.abs(sy - 1) > 0.005) {
+        motion.push(deck.animate([
+          { transform: `translate3d(0,${dy}px,0) scaleY(${sy})` },
+          { transform: 'translate3d(0,0,0) scaleY(1)' },
+        ], { duration, easing: MOTION_EASE, fill: 'both' }));
+      }
     }
     coupledMotion = motion;
     Promise.all(motion.map(a => a.finished)).then(() => {
@@ -913,7 +927,7 @@
         contentFrame = requestAnimationFrame(() => {
           contentFrame = requestAnimationFrame(() => { deferSheetContent = false; });
         });
-        slideDrawer(null, drawerEl, 0, 1, resume ?? { y: 96, opacity: 0 }, false, cancelCoupledMotion);
+        slideDrawer(null, drawerEl, 0, 1, resume, false, cancelCoupledMotion);
       } else if (drawerEl && beforeRect && deckEl) {
         // First ResizeObserver delivery is after layout and before paint. Avoid
         // forcing a synchronous layout of the newly mounted dictionary here.
@@ -1559,7 +1573,7 @@
   bind:this={mainEl}
   class="app-main"
   class:has-drawer={Boolean(selectedKanji) && !sheetOpen && !drawerClosing}
-  class:drawer-closing={drawerClosing}
+  class:drawer-closing={drawerClosing && !sheetOpen}
   class:searching={browsingMeaning}
 >
   {#if loadError}

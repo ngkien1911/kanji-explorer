@@ -3694,7 +3694,17 @@ body.admin-page a:focus-visible {
   .track i.current::before { height: 14px; }
   .sheet-lock { position: fixed; width: 100%; }
   html:has(.sheet-lock), body.app-page.sheet-lock { overflow: hidden; overscroll-behavior: none; }
-  body.sheet-lock .app-main { padding-bottom: 0; }
+  .sheet-lock .drawer::before {
+    content: "";
+    position: absolute;
+    top: 7px;
+    left: calc(50% - 19px);
+    width: 38px;
+    height: 4px;
+    border-radius: 4px;
+    background: #aebfc9;
+    pointer-events: none;
+  }
   .sheet-lock .drawer {
     height: min(850px, calc(100dvh - 64px));
     border-radius: 22px 22px 0 0;
