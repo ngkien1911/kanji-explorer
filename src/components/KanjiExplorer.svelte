@@ -220,17 +220,23 @@
     };
   }
 
-  function slideDrawer(deck: HTMLElement, drawer: HTMLElement, dy: number, sy: number,
+  function slideDrawer(deck: HTMLElement | null, drawer: HTMLElement, dy: number, sy: number,
     start: { y: number; opacity: number }, closing: boolean, finish: () => void) {
     const duration = closing ? DRAWER_CLOSE_MS : DRAWER_OPEN_MS;
-    const endY = closing ? 52 : 0;
+    // Mobile sheets overlay a stationary grid.
+    const backdrop = !deck && mainEl?.querySelector('.sheet-backdrop');
+    const endY = closing ? (deck ? 52 : 96) : 0;
     const endOpacity = closing ? 0 : 1;
-    deck.classList.add('animating');
+    deck?.classList.add('animating');
     const motion = [drawer.animate([
       { transform: `translate3d(0,${start.y}px,0)`, opacity: start.opacity },
       { transform: `translate3d(0,${endY}px,0)`, opacity: endOpacity },
     ], { duration, easing: MOTION_EASE, fill: 'both' })];
-    if (Math.abs(dy) > 1 || Math.abs(sy - 1) > 0.005) {
+    if (backdrop) {
+      motion.push(backdrop.animate([{ opacity: start.opacity }, { opacity: endOpacity }],
+        { duration, easing: MOTION_EASE, fill: 'both' }));
+    }
+    if (deck && (Math.abs(dy) > 1 || Math.abs(sy - 1) > 0.005)) {
       motion.push(deck.animate([
         { transform: `translate3d(0,${dy}px,0) scaleY(${sy})` },
         { transform: 'translate3d(0,0,0) scaleY(1)' },
@@ -332,7 +338,17 @@
     let start: { x: number; y: number; id: number } | null = null;
     let blockClick = false;
     function begin(e: PointerEvent) {
-      if (screenWidth > 900 || e.pointerType === 'mouse' || !e.isPrimary || totalPages < 2) return;
+      if (e.pointerType === 'mouse' || !e.isPrimary) return;
+      // Touch browsers can delay :active until release. Start feedback on contact.
+      const tile = e.target instanceof Element ? e.target.closest('.tile') : null;
+      if (tile && !prefersReducedMotion()) {
+        tile.animate([
+          { transform: 'scale(1)' },
+          { transform: 'scale(0.9)', offset: 0.35 },
+          { transform: 'scale(1)' },
+        ], { duration: 200, easing: 'ease-in-out' });
+      }
+      if (screenWidth > 900 || totalPages < 2) return;
       blockClick = false;
       start = { x: e.clientX, y: e.clientY, id: e.pointerId };
     }
@@ -854,10 +870,11 @@
 
     const prevChar = selectedChar;
     const wasOpen = Boolean(prevChar && !drawerClosing);
-    const animateOpen = screenWidth > 900 && !wasOpen && !prefersReducedMotion() && Boolean(deckEl) && !browsingMeaning;
+    const mobile = screenWidth <= 900;
+    const animateOpen = !wasOpen && !prefersReducedMotion() && (mobile || (Boolean(deckEl) && !browsingMeaning));
     const closingEl = drawerClosing ? mainEl?.querySelector('.drawer') : null;
     const resume = closingEl ? drawerPose(closingEl) : null;
-    const beforeRect = animateOpen ? deckEl!.getBoundingClientRect() : null;
+    const beforeRect = animateOpen && !mobile ? deckEl!.getBoundingClientRect() : null;
     finishIntroNow();
     cancelPageTurn();
 
@@ -882,11 +899,13 @@
 
     trackEvent({ event_type: 'kanji_open', kanji_char: char });
 
-    if (animateOpen && beforeRect && deckEl) {
+    if (animateOpen) {
       await tick();
       if (!drawerOpening) return;
       const drawerEl = mainEl?.querySelector('.drawer') as HTMLElement | null;
-      if (drawerEl && deckEl) {
+      if (drawerEl && mobile) {
+        slideDrawer(null, drawerEl, 0, 1, resume ?? { y: 96, opacity: 0 }, false, cancelCoupledMotion);
+      } else if (drawerEl && beforeRect && deckEl) {
         // First ResizeObserver delivery is after layout and before paint. Avoid
         // forcing a synchronous layout of the newly mounted dictionary here.
         layoutObserver = new ResizeObserver(([entry]) => {
@@ -923,25 +942,7 @@
     cancelPageTurn();
     if (!selectedChar || drawerClosing) return;
     const drawerEl = mainEl?.querySelector('.drawer') as HTMLElement | null;
-    if (sheetOpen || prefersReducedMotion() || !deckEl || !drawerEl || browsingMeaning) {
-      cancelCoupledMotion();
-      selectedChar = null;
-      selectedDetail = null;
-      keepPartId = null;
-      chosenWordIdx = null;
-      trail = [];
-      return;
-    }
-    const beforeRect = deckEl.getBoundingClientRect();
-    const start = drawerPose(drawerEl);
-    cancelCoupledMotion();
-    drawerClosing = true;
-    await tick();
-    if (!drawerClosing || !deckEl) return;
-
     const finishClose = () => {
-      if (!drawerClosing) return;
-      drawerEl.style.opacity = '0';
       cancelCoupledMotion();
       selectedChar = null;
       selectedDetail = null;
@@ -949,6 +950,20 @@
       chosenWordIdx = null;
       trail = [];
     };
+    if (prefersReducedMotion() || !drawerEl) return finishClose();
+    const start = drawerPose(drawerEl);
+    if (sheetOpen) {
+      cancelCoupledMotion();
+      drawerClosing = true;
+      slideDrawer(null, drawerEl, 0, 1, start, true, finishClose);
+      return;
+    }
+    if (!deckEl || browsingMeaning) return finishClose();
+    const beforeRect = deckEl.getBoundingClientRect();
+    cancelCoupledMotion();
+    drawerClosing = true;
+    await tick();
+    if (!drawerClosing || !deckEl) return;
 
     layoutObserver = new ResizeObserver(() => {
       layoutObserver?.disconnect();
@@ -1528,7 +1543,7 @@
 <main
   bind:this={mainEl}
   class="app-main"
-  class:has-drawer={Boolean(selectedKanji) && !drawerClosing}
+  class:has-drawer={Boolean(selectedKanji) && !sheetOpen && !drawerClosing}
   class:drawer-closing={drawerClosing}
   class:searching={browsingMeaning}
 >
@@ -1762,6 +1777,9 @@
   {/if}
 
   {#if selectedKanji}
+    {#if sheetOpen}
+      <div class="sheet-backdrop" aria-hidden="true"></div>
+    {/if}
     <KanjiDrawer
       kanji={selectedKanji}
       detail={selectedDetail}

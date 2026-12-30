@@ -1104,10 +1104,17 @@ body.theme-horizon .window {
   display: none;
 }
 
-.tile:hover {
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 6px 16px rgba(16, 42, 57, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 1);
-  transform: translateY(-2px);
+@media (hover: hover) {
+  .tile:hover {
+    background: rgba(255, 255, 255, 0.96);
+    box-shadow: 0 6px 16px rgba(16, 42, 57, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 1);
+    transform: translateY(-2px);
+  }
+}
+
+@media (pointer: coarse), (max-width: 900px) {
+  .tile { -webkit-tap-highlight-color: transparent; }
+  .tile:active { background-color: #dcecf5; transition-duration: 55ms; }
 }
 
 .tile:focus-visible {
@@ -3693,7 +3700,13 @@ body.admin-page a:focus-visible {
     border-radius: 22px 22px 0 0;
     overscroll-behavior: contain;
     padding-bottom: calc(22px + env(safe-area-inset-bottom));
-    box-shadow: 0 0 0 100vmax #10253280;
+    box-shadow: none;
+  }
+  .sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 29;
+    background: #10253280;
   }
   .drawer .read { display: contents; }
   .drawer .focus-row { grid-template-rows: auto auto auto; gap: 8px 12px; }
