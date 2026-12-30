@@ -102,6 +102,8 @@
 
   // Coupled drawer & page-turn animation state
   let drawerOpening = $state(false);
+  let deferSheetContent = $state(false);
+  let contentFrame = 0;
   let drawerClosing = $state(false);
   let pageTurning = $state(false);
 
@@ -249,6 +251,8 @@
   }
 
   function cancelCoupledMotion() {
+    cancelAnimationFrame(contentFrame);
+    deferSheetContent = false;
     layoutObserver?.disconnect();
     layoutObserver = undefined;
     for (const animation of coupledMotion) animation.cancel();
@@ -881,6 +885,7 @@
     if (animateOpen) {
       cancelCoupledMotion();
       drawerOpening = true;
+      deferSheetContent = mobile;
     } else if (drawerClosing) {
       cancelCoupledMotion();
     }
@@ -904,6 +909,10 @@
       if (!drawerOpening) return;
       const drawerEl = mainEl?.querySelector('.drawer') as HTMLElement | null;
       if (drawerEl && mobile) {
+        // Paint the shell before mounting strokes, words and related cards.
+        contentFrame = requestAnimationFrame(() => {
+          contentFrame = requestAnimationFrame(() => { deferSheetContent = false; });
+        });
         slideDrawer(null, drawerEl, 0, 1, resume ?? { y: 96, opacity: 0 }, false, cancelCoupledMotion);
       } else if (drawerEl && beforeRect && deckEl) {
         // First ResizeObserver delivery is after layout and before paint. Avoid
@@ -924,7 +933,7 @@
         });
         layoutObserver.observe(drawerEl);
       } else {
-        drawerOpening = false;
+        cancelCoupledMotion();
       }
     } else if (wasOpen && prevChar !== char && !prefersReducedMotion()) {
       await tick();
@@ -953,7 +962,9 @@
     if (prefersReducedMotion() || !drawerEl) return finishClose();
     const start = drawerPose(drawerEl);
     if (sheetOpen) {
+      const pending = deferSheetContent;
       cancelCoupledMotion();
+      deferSheetContent = pending;
       drawerClosing = true;
       slideDrawer(null, drawerEl, 0, 1, start, true, finishClose);
       return;
@@ -1041,15 +1052,19 @@
   }
 
   // Only the mobile sheet covers the results. Keep the desktop grid navigable.
-  $effect(() => {
+  $effect.pre(() => {
     if (!sheetOpen) return;
     const origin = document.activeElement;
     const scrollTop = window.scrollY;
     document.body.style.top = `-${scrollTop}px`;
     document.body.classList.add('sheet-lock');
-    const close = mainEl?.querySelector<HTMLElement>('.drawer-close');
-    close?.focus({ preventScroll: true });
+    let focusFrame = requestAnimationFrame(() => {
+      focusFrame = requestAnimationFrame(() => {
+        mainEl?.querySelector<HTMLElement>('.drawer-close')?.focus({ preventScroll: true });
+      });
+    });
     return () => {
+      cancelAnimationFrame(focusFrame);
       document.body.classList.remove('sheet-lock');
       document.body.style.top = '';
       window.scrollTo({ top: scrollTop, behavior: 'instant' });
@@ -1782,8 +1797,8 @@
     {/if}
     <KanjiDrawer
       kanji={selectedKanji}
-      detail={selectedDetail}
-      loading={detailPending}
+      detail={deferSheetContent ? null : selectedDetail}
+      loading={detailPending || deferSheetContent}
       deferred={deferredDetail}
       {compMeta}
       {metaPending}

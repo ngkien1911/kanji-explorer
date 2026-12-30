@@ -10,15 +10,27 @@
     componentId?: string;
     panel?: HTMLDivElement | null;
     paused?: boolean;
-    deferList?: boolean;
     onPick?: (char: string) => void;
   }
 
-  let { items, componentId, panel = null, paused = false, deferList = false, onPick }: Props = $props();
+  let { items, componentId, panel = null, paused = false, onPick }: Props = $props();
   let relGridEl: HTMLDivElement | undefined = $state();
   type Preview = Pick<KanjiDetail, 'paths' | 'chips'>;
   const neighborDetails = new SvelteMap<string, Preview | null>();
-  const renderedItems = $derived(deferList ? items.slice(0, 14) : items);
+  // Keep all links in static dictionary pages. In the drawer, grow the
+  // grid one batch at a time as the last row approaches the viewport.
+  const batchSize = 12;
+  let limit = $state(batchSize);
+  $effect.pre(() => {
+    void items;
+    limit = batchSize;
+  });
+  const renderedItems = $derived(onPick ? items.slice(0, limit) : items);
+  let observer: IntersectionObserver | undefined;
+  function observeCard(node: HTMLElement) {
+    observer?.observe(node);
+    return { destroy: () => observer?.unobserve(node) };
+  }
 
   // Fetch strokes only, without vocabulary. Use the original dictionary
   // loader for cards beyond the preview or when the small bundle fails.
@@ -37,7 +49,6 @@
     if (paused || !list.length || !grid) return;
 
     let stopped = false;
-    let observer: IntersectionObserver | undefined;
     const queue: string[] = [];
     // Keep network requests independent of rendering. Commit at most two SVGs
     // per frame, dropping to one if the previous frame missed its deadline.
@@ -78,6 +89,7 @@
     const initFrame = requestAnimationFrame(() => {
       if (stopped) return;
       if (typeof IntersectionObserver === 'undefined') {
+        limit = list.length;
         queue.push(...list.map(item => item.k));
         drain();
         return;
@@ -85,12 +97,15 @@
       observer = new IntersectionObserver(entries => {
         for (const entry of entries) {
           if (!entry.isIntersecting) continue;
+          if (onPick && entry.target === grid.lastElementChild && limit < list.length) {
+            limit += batchSize;
+          }
           const char = (entry.target as HTMLElement).dataset.k;
           if (char) queue.push(char);
           observer?.unobserve(entry.target);
         }
         drain();
-      }, { root: panel, rootMargin: '48px 0px' });
+      }, { root: null, rootMargin: '120px 0px' });
       for (const card of Array.from(grid.children)) observer.observe(card);
     });
     return () => {
@@ -98,19 +113,21 @@
       cancelAnimationFrame(frame);
       cancelAnimationFrame(initFrame);
       observer?.disconnect();
+      observer = undefined;
     };
   });
 </script>
 
 <div class="results-grid" bind:this={relGridEl}>
   {#each renderedItems as nb, i (nb.k)}
-    {@const cached = i < 14 ? getCachedKanjiDetail(nb.k) : null}
+    {@const cached = !onPick && i < 14 ? getCachedKanjiDetail(nb.k) : null}
     {@const nbDetail = cached ?? neighborDetails.get(nb.k)}
     {@const nbChip = nbDetail?.chips.find((c) => c.id === componentId)}
     <svelte:element
       this={onPick ? 'button' : 'a'}
       type={onPick ? 'button' : undefined}
       href={onPick ? undefined : kanjiHref(nb.k)}
+      use:observeCard
       class="rel-card"
       data-k={nb.k}
       aria-label={`${nb.k} · ${nb.h || nb.k} · N${nb.l}`}
