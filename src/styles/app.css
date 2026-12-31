@@ -944,20 +944,21 @@ body.theme-horizon .window {
     0 4px 12px rgba(20, 32, 46, 0.05);
 }
 
-.window::after {
-  content: "";
+.window-sheen {
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
+  top: -250px;
+  left: -250px;
+  width: 500px;
+  height: 500px;
   pointer-events: none;
-  opacity: var(--sheen, 0);
-  background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.36), transparent 68%);
+  opacity: 0;
+  background: radial-gradient(360px circle, rgba(255, 255, 255, 0.36), transparent 68%);
   transition: opacity 0.25s ease;
   z-index: 0;
 }
 
 @media (hover: none), (pointer: coarse), (prefers-reduced-motion: reduce) {
-  .window::after {
+  .window-sheen {
     display: none;
   }
 }
@@ -1470,6 +1471,12 @@ body.theme-horizon .track {
   scrollbar-width: thin;
   scrollbar-color: #9eafb8 transparent;
   padding-right: 4px;
+}
+
+.dict-scroll > .match,
+.dict-scroll > .hit {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 60px;
 }
 
 .match {

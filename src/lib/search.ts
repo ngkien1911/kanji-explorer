@@ -4,7 +4,6 @@ import { vocabularyMeaning } from './vocabulary';
 export const PAGE_SIZE = 42;
 
 export interface SearchField {
-  text: string;
   raw: string;
   folded: string;
 }
@@ -27,7 +26,7 @@ export function cleanText(s: string): string {
 
 export function makeField(text: string): SearchField {
   const raw = cleanText(text);
-  return { text, raw, folded: normVi(raw) };
+  return { raw, folded: normVi(raw) };
 }
 
 export function scoreField(f: SearchField, term: string, plain: boolean): number {
@@ -258,20 +257,69 @@ export function parseGradeParam(raw: string | null): number {
 
 export interface SearchWordIndex {
   fields: SearchField[];
-  gloss: string;
   readingHira: string;
 }
 
-export function buildWordIndex(lex: LexSearchTuple[]): SearchWordIndex[] {
-  return lex.map((row) => {
+// Append IDs in dictionary order. The scorer still checks the complete
+// phrase, accent penalty and reading after this inexpensive shortlist.
+export class SearchPostings {
+  private tokens = new Map<string, number[]>();
+  private prefixes = new Map<string, number[]>();
+
+  private add(map: Map<string, number[]>, key: string, id: number) {
+    const rows = map.get(key);
+    if (!rows) map.set(key, [id]);
+    else if (rows[rows.length - 1] !== id) rows.push(id);
+  }
+
+  indexFields(fields: SearchField[], id: number) {
+    for (const field of fields) {
+      for (const token of field.folded.split(' ')) this.add(this.tokens, token, id);
+    }
+  }
+
+  indexReading(reading: string, id: number) {
+    if (!reading) return;
+    this.add(this.prefixes, reading.slice(0, 1), id);
+    if (reading.length > 1) this.add(this.prefixes, reading.slice(0, 2), id);
+  }
+
+  candidates(term: string, kana: string | null): number[] {
+    const a = term ? this.tokens.get(normVi(term.split(' ', 1)[0])) : undefined;
+    const b = kana ? this.prefixes.get(kana.slice(0, 2)) : undefined;
+    return SearchPostings.merge(a ?? [], b ?? []);
+  }
+
+  static merge(a: number[], b: number[]) {
+    if (!a.length || !b.length) return a.length ? a : b;
+    return [...new Set([...a, ...b])].sort((x, y) => x - y);
+  }
+}
+
+export function wordGloss(row: LexSearchTuple): string {
+  const texts = [row[2], ...row[6]].filter(Boolean);
+  return [...new Set(texts.map(vocabularyMeaning))].join(' · ');
+}
+
+export async function buildWordIndex(lex: LexSearchTuple[]) {
+  const postings = new SearchPostings();
+  const entries: SearchWordIndex[] = [];
+  let start = performance.now();
+  for (const row of lex) {
     const texts = [row[2], ...row[6]].filter(Boolean);
     const fields = texts.map(makeField);
-    return {
-      fields,
-      gloss: [...new Set(texts.map(vocabularyMeaning))].join(' · '),
-      readingHira: kataToHira((row[1] || '').trim()),
-    };
-  });
+    const readingHira = kataToHira((row[1] || '').trim());
+    postings.indexFields(fields, entries.length);
+    postings.indexReading(readingHira, entries.length);
+    entries.push({ fields, readingHira });
+    // Yield while indexing on first use so pointer and keyboard events can run.
+    if (entries.length % 128 === 0 && performance.now() - start >= 5) {
+      const scheduler = (globalThis as typeof globalThis & { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+      await (scheduler?.yield?.() ?? new Promise<void>(resolve => setTimeout(resolve, 0)));
+      start = performance.now();
+    }
+  }
+  return { entries, postings };
 }
 
 export function buildKanjiMeaningsMap(kanji: KanjiIndexItem[]): Map<string, SearchField[]> {

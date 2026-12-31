@@ -47,7 +47,8 @@
     scoreField,
     scoreReading,
     sortByScale,
-    type SearchWordIndex,
+    SearchPostings,
+    wordGloss,
   } from '@/lib/search';
   import LevelSwitch from './LevelSwitch.svelte';
   import HorizonBackground from './HorizonBackground.svelte';
@@ -61,12 +62,12 @@
   let loadError = $state('');
   let compMeta = $state.raw<ComponentMeta | null>(null);
   let lexData = $state.raw<LexSearchTuple[] | null>(null);
-  let wordIndex = $state.raw<SearchWordIndex[] | null>(null);
+  let wordIndex = $state.raw<Awaited<ReturnType<typeof buildWordIndex>> | null>(null);
   let lexLoading = $state(false);
   let byChar = $state.raw<Map<string, KanjiIndexItem>>(new Map());
 
   // Navigation & filter state
-  const MEANING_DEBOUNCE_MS = 300;
+  const MEANING_DEBOUNCE_MS = 30;
   let mode = $state<'kanji' | 'meaning'>('kanji');
   let query = $state('');
   let activeQuery = $state('');
@@ -102,8 +103,7 @@
 
   // Coupled drawer & page-turn animation state
   let drawerOpening = $state(false);
-  let deferSheetContent = $state(false);
-  let contentFrame = 0;
+  let deferDrawerContent = $state(false);
   let drawerClosing = $state(false);
   let pageTurning = $state(false);
 
@@ -133,9 +133,10 @@
   const PAGE_TURN_MS = 260;
   const introAnimations = new Set<Animation>();
   let coupledMotion: Animation[] = [];
-  let layoutObserver: ResizeObserver | undefined;
   let pageAnimations: Animation[] = [];
   let outgoingEl: HTMLElement | null = null;
+  let sheenEl: HTMLDivElement | undefined = $state();
+  let sheenMedia: MediaQueryList | undefined;
   let sheenRaf = 0;
   let pendingPoint: { x: number; y: number } | null = null;
 
@@ -183,14 +184,13 @@
 
   function applySheen() {
     sheenRaf = 0;
-    if (!pendingPoint || !winEl) return;
+    if (!pendingPoint || !winEl || !sheenEl) return;
     const rect = winEl.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    const xPct = Math.max(0, Math.min(100, ((pendingPoint.x - rect.left) / rect.width) * 100));
-    const yPct = Math.max(0, Math.min(100, ((pendingPoint.y - rect.top) / rect.height) * 100));
-    winEl.style.setProperty('--mx', `${xPct.toFixed(1)}%`);
-    winEl.style.setProperty('--my', `${yPct.toFixed(1)}%`);
-    winEl.style.setProperty('--sheen', '1');
+    const x = Math.max(0, Math.min(rect.width, pendingPoint.x - rect.left));
+    const y = Math.max(0, Math.min(rect.height, pendingPoint.y - rect.top));
+    sheenEl.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    sheenEl.style.opacity = '1';
   }
 
   function resetSheen() {
@@ -199,19 +199,18 @@
       sheenRaf = 0;
     }
     pendingPoint = null;
-    winEl?.style.setProperty('--sheen', '0');
+    if (sheenEl) sheenEl.style.opacity = '0';
   }
 
   function handleWindowPointerMove(e: PointerEvent) {
-    if (prefersReducedMotion() || e.pointerType === 'touch') return;
-    if (window.matchMedia?.('(pointer: coarse)').matches) return;
+    if (e.pointerType === 'touch' || sheenMedia?.matches) return;
     pendingPoint = { x: e.clientX, y: e.clientY };
     if (!sheenRaf) sheenRaf = requestAnimationFrame(applySheen);
   }
 
-  function clampScaleY(beforeH: number, afterH: number): number {
-    if (afterH <= 0 || Math.abs(beforeH - afterH) <= 2) return 1;
-    return Math.max(0.85, Math.min(1.18, beforeH / afterH));
+  function deckScaleY(beforeH: number, afterH: number): number {
+    // The first frame must exactly match the previous bounds, even on short screens.
+    return beforeH > 0 && afterH > 0 ? beforeH / afterH : 1;
   }
 
   function drawerPose(el: Element) {
@@ -232,7 +231,7 @@
       const options: KeyframeAnimationOptions = {
         duration: closing ? Math.max(100, 260 * remaining) : 330,
         easing: !closing ? 'cubic-bezier(.18,.8,.25,1)'
-          : remaining < 1 ? 'cubic-bezier(.2,.5,.5,1)' : 'cubic-bezier(.32,0,.67,.4)',
+          : remaining < 1 ? 'cubic-bezier(.2,.5,.5,1)' : 'cubic-bezier(.4,0,.6,1)',
         fill: 'both',
       };
       const from = start ? start.y + 'px' : '100%';
@@ -265,10 +264,7 @@
   }
 
   function cancelCoupledMotion() {
-    cancelAnimationFrame(contentFrame);
-    deferSheetContent = false;
-    layoutObserver?.disconnect();
-    layoutObserver = undefined;
+    deferDrawerContent = false;
     for (const animation of coupledMotion) animation.cancel();
     coupledMotion = [];
     deckEl?.classList.remove('animating');
@@ -579,6 +575,19 @@
   const kanjiMeanings = $derived(buildKanjiMeaningsMap(allKanji));
   const kanjiReadings = $derived(buildKanjiReadingsMap(allKanji));
 
+  const readingIndex = $derived.by(() => {
+    const index = new SearchPostings();
+    allKanji.forEach((d, i) => {
+      for (const reading of kanjiReadings.get(d.k) ?? []) index.indexReading(reading, i);
+    });
+    return index;
+  });
+  const meaningIndex = $derived.by(() => {
+    const index = new SearchPostings();
+    allKanji.forEach((d, i) => index.indexFields(kanjiMeanings.get(d.k) ?? [], i));
+    return index;
+  });
+
   const searchResult = $derived.by(() => {
     const key = activeQuery.trim().toLowerCase().normalize('NFC');
     const permit = (d: KanjiIndexItem) => matchFilters(d, scale, lvl, wkFilter, gradeFilter);
@@ -612,13 +621,14 @@
       if (hasKana(key)) {
         const kanaTerm = kataToHira(key.replace(/[\s・.-]+/g, ''));
         const ranks = new Map<string, number>();
-        for (const d of allKanji) {
+        const matches: KanjiIndexItem[] = [];
+        for (const i of readingIndex.candidates('', kanaTerm)) {
+          const d = allKanji[i];
           if (!permit(d)) continue;
           const s = scoreReading(kanjiReadings.get(d.k) ?? [], kanaTerm, false);
-          if (Number.isFinite(s)) ranks.set(d.k, s);
+          if (Number.isFinite(s)) { ranks.set(d.k, s); matches.push(d); }
         }
-        const chars = allKanji
-          .filter((d) => ranks.has(d.k))
+        const chars = matches
           .sort((a, b) => (ranks.get(a.k) ?? 99) - (ranks.get(b.k) ?? 99) || sortByScale(a, b, scale));
         const notes = chars.length ? [] : [`Không tìm thấy Kanji có âm đọc “${key}”`];
         return { chars, words: [] as number[], notes };
@@ -638,7 +648,13 @@
     const plain = term === normVi(term);
     const ranks = new Map<string, number>();
 
-    for (const d of allKanji) {
+    const matches: KanjiIndexItem[] = [];
+    const candidates = SearchPostings.merge(
+      term ? meaningIndex.candidates(term, null) : [],
+      kanaTerm ? readingIndex.candidates('', kanaTerm) : [],
+    );
+    for (const i of candidates) {
+      const d = allKanji[i];
       if (!permit(d)) continue;
       let best = Infinity;
       if (term) {
@@ -650,17 +666,16 @@
       if (kanaTerm) {
         best = Math.min(best, scoreReading(kanjiReadings.get(d.k) ?? [], kanaTerm, isRomaji));
       }
-      if (Number.isFinite(best)) ranks.set(d.k, best);
+      if (Number.isFinite(best)) { ranks.set(d.k, best); matches.push(d); }
     }
 
-    const chars = allKanji
-      .filter((d) => ranks.has(d.k))
+    const chars = matches
       .sort((a, b) => (ranks.get(a.k) ?? 99) - (ranks.get(b.k) ?? 99) || sortByScale(a, b, scale));
 
     const buckets: number[][] = Array.from({ length: 12 }, () => []);
     if (wordIndex && lexData) {
-      for (let i = 0; i < wordIndex.length; i++) {
-        const entry = wordIndex[i];
+      for (const i of wordIndex.postings.candidates(term, kanaTerm)) {
+        const entry = wordIndex.entries[i];
         const fields = entry.fields;
         let s = Infinity;
         if (term && fields.length) {
@@ -807,8 +822,8 @@
     lexLoading = true;
     try {
       const data = await loadLexSearch();
+      wordIndex = await buildWordIndex(data);
       lexData = data;
-      wordIndex = buildWordIndex(data);
     } catch {
       // Fail gracefully without crashing UI
     } finally {
@@ -867,7 +882,7 @@
     cancelWarmup();
     const request = ++detailRequest;
     selectedDetail = getCachedKanjiDetail(char);
-    deferredDetail = !selectedDetail;
+    deferredDetail = deferDrawerContent || !selectedDetail;
     detailPending = !selectedDetail;
     warmMeta();
     if (!selectedDetail) {
@@ -899,7 +914,8 @@
     if (animateOpen) {
       cancelCoupledMotion();
       drawerOpening = true;
-      deferSheetContent = mobile;
+      // Fetch immediately, but keep both layouts stable until the slide finishes.
+      deferDrawerContent = true;
     } else if (drawerClosing) {
       cancelCoupledMotion();
     }
@@ -923,29 +939,14 @@
       if (!drawerOpening) return;
       const drawerEl = mainEl?.querySelector('.drawer') as HTMLElement | null;
       if (drawerEl && mobile) {
-        // Paint the shell before mounting strokes, words and related cards.
-        contentFrame = requestAnimationFrame(() => {
-          contentFrame = requestAnimationFrame(() => { deferSheetContent = false; });
-        });
         slideDrawer(null, drawerEl, 0, 1, resume, false, cancelCoupledMotion);
       } else if (drawerEl && beforeRect && deckEl) {
-        // First ResizeObserver delivery is after layout and before paint. Avoid
-        // forcing a synchronous layout of the newly mounted dictionary here.
-        layoutObserver = new ResizeObserver(([entry]) => {
-          layoutObserver?.disconnect();
-          layoutObserver = undefined;
-          if (!drawerOpening || !deckEl || !drawerEl.isConnected) {
-            drawerOpening = false;
-            return;
-          }
-          const afterRect = deckEl.getBoundingClientRect();
-          const trayH = entry.borderBoxSize?.[0]?.blockSize ?? drawerEl.offsetHeight;
-          const dy = beforeRect.top - afterRect.top + (beforeRect.height - afterRect.height) / 2;
-          const sy = clampScaleY(beforeRect.height, afterRect.height);
-          const startY = Math.min(88, Math.max(44, trayH * 0.18));
-          slideDrawer(deckEl, drawerEl, dy, sy, resume ?? { y: startY, opacity: 0.01 }, false, cancelCoupledMotion);
-        });
-        layoutObserver.observe(drawerEl);
+        // Install both transforms before the next frame can show the compact layout.
+        const afterRect = deckEl.getBoundingClientRect();
+        const dy = beforeRect.top - afterRect.top + (beforeRect.height - afterRect.height) / 2;
+        const sy = deckScaleY(beforeRect.height, afterRect.height);
+        const startY = Math.min(88, Math.max(44, drawerEl.offsetHeight * 0.18));
+        slideDrawer(deckEl, drawerEl, dy, sy, resume ?? { y: startY, opacity: 0.01 }, false, cancelCoupledMotion);
       } else {
         cancelCoupledMotion();
       }
@@ -975,31 +976,24 @@
     };
     if (prefersReducedMotion() || !drawerEl) return finishClose();
     const start = drawerPose(drawerEl);
-    if (sheetOpen) {
-      const pending = deferSheetContent;
-      cancelCoupledMotion();
-      deferSheetContent = pending;
-      drawerClosing = true;
+    if (!sheetOpen && (!deckEl || browsingMeaning)) return finishClose();
+    const beforeRect = sheetOpen ? null : deckEl!.getBoundingClientRect();
+    // An interrupted opening should close with the same placeholders still visible.
+    const pending = deferDrawerContent;
+    cancelCoupledMotion();
+    deferDrawerContent = pending;
+    drawerClosing = true;
+    if (!beforeRect) {
       slideDrawer(null, drawerEl, 0, 1, start, true, finishClose);
       return;
     }
-    if (!deckEl || browsingMeaning) return finishClose();
-    const beforeRect = deckEl.getBoundingClientRect();
-    cancelCoupledMotion();
-    drawerClosing = true;
     await tick();
     if (!drawerClosing || !deckEl) return;
 
-    layoutObserver = new ResizeObserver(() => {
-      layoutObserver?.disconnect();
-      layoutObserver = undefined;
-      if (!drawerClosing || !deckEl || !drawerEl.isConnected) return;
-      const afterRect = deckEl.getBoundingClientRect();
-      const dy = beforeRect.top + beforeRect.height / 2 - (afterRect.top + afterRect.height / 2);
-      const sy = clampScaleY(beforeRect.height, afterRect.height);
-      slideDrawer(deckEl, drawerEl, dy, sy, start, true, finishClose);
-    });
-    layoutObserver.observe(deckEl);
+    const afterRect = deckEl.getBoundingClientRect();
+    const dy = beforeRect.top - afterRect.top + (beforeRect.height - afterRect.height) / 2;
+    const sy = deckScaleY(beforeRect.height, afterRect.height);
+    slideDrawer(deckEl, drawerEl, dy, sy, start, true, finishClose);
   }
 
   function applyFilterKeepingDrawer() {
@@ -1197,6 +1191,7 @@
   }
 
   onMount(() => {
+    sheenMedia = window.matchMedia?.('(hover: none), (pointer: coarse), (prefers-reduced-motion: reduce)');
     try {
       shortcuts = localStorage.getItem('ke-shortcuts') !== '0';
     } catch {}
@@ -1215,6 +1210,9 @@
     const grParam = sp.get('grade');
     const pgParam = sp.get('page');
 
+    if (qParam?.trim() && (mParam === 'meaning' || (mParam !== 'kanji' && !hasHan(qParam)))) {
+      void ensureLexLoaded();
+    }
     const preloadPromise = kParam
       ? Promise.all([
           loadIndex(),
@@ -1403,7 +1401,8 @@
     <div class="search-box" role="search" aria-label="Tra cứu Kanji">
       <div class="modes" role="group" aria-label="Kiểu tìm kiếm">
         <button type="button" aria-pressed={mode === 'kanji'} onclick={() => setMode('kanji')}>Kanji</button>
-        <button type="button" aria-pressed={mode === 'meaning'} onclick={() => setMode('meaning')}>Nghĩa</button>
+        <button type="button" aria-pressed={mode === 'meaning'} onpointerdown={() => void ensureLexLoaded()}
+          onclick={() => setMode('meaning')}>Nghĩa</button>
       </div>
       <label class="search-field">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -1636,7 +1635,7 @@
                 >
                   <b lang="ja">{row[0]}</b>
                   <small lang="ja">{row[0] === row[1] ? '' : row[1]}</small>
-                  <span>{row[3] ? '' : 'EN · '}{wordIndex[idx].gloss}</span>
+                  <span>{row[3] ? '' : 'EN · '}{wordGloss(row)}</span>
                   <small>{row[5] || row[4] || '—'}</small>
                 </button>
               {/each}
@@ -1706,6 +1705,7 @@
             onpointermove={handleWindowPointerMove}
             onpointerleave={resetSheen}
           >
+            <div class="window-sheen" aria-hidden="true" bind:this={sheenEl}></div>
             <div bind:this={gridEl} class="grid">
               {#each visibleChars as d, i (i)}
                 <a
@@ -1811,8 +1811,8 @@
     {/if}
     <KanjiDrawer
       kanji={selectedKanji}
-      detail={deferSheetContent ? null : selectedDetail}
-      loading={detailPending || deferSheetContent}
+      detail={deferDrawerContent ? null : selectedDetail}
+      loading={detailPending || deferDrawerContent}
       deferred={deferredDetail}
       {compMeta}
       {metaPending}

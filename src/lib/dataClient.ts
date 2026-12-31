@@ -4,9 +4,7 @@ let indexPromise: Promise<IndexPayload> | null = null;
 let compMetaPromise: Promise<ComponentMeta> | null = null;
 let lexPromise: Promise<LexSearchTuple[]> | null = null;
 
-// A page only contains part of each bucket. Keep it separate so a page
-// prefetch can never make a subsequent chunk lookup appear complete.
-const gridDetails = new Map<string, KanjiDetail>();
+const details = new Map<string, KanjiDetail>();
 const gridLoaded = new Set<number>();
 const gridPromises = new Map<number, Promise<Record<string, KanjiDetail> | null>>();
 const charGridPromises = new Map<string, Promise<Record<string, KanjiDetail> | null>>();
@@ -25,7 +23,7 @@ export function warmGridPage(
       .then(async (response) => {
         if (!response.ok) throw new Error('Grid unavailable');
         const rows: Record<string, KanjiDetail> = await response.json();
-        for (const [char, detail] of Object.entries(rows)) gridDetails.set(char, detail);
+        for (const [char, detail] of Object.entries(rows)) details.set(char, detail);
         gridLoaded.add(page);
         return rows;
       })
@@ -49,13 +47,7 @@ export function warmGridPage(
   return p;
 }
 
-const chunkPromises = new Map<string, Promise<Record<string, KanjiDetail>>>();
-const chunkCache = new Map<string, Record<string, KanjiDetail>>();
-
-export function chunkBucket(char: string): string {
-  const cp = char.codePointAt(0) ?? 0;
-  return (cp & 63).toString(16).padStart(2, '0');
-}
+const detailPromises = new Map<string, Promise<KanjiDetail | null>>();
 
 export function loadIndex(): Promise<IndexPayload> {
   if (!indexPromise) {
@@ -85,14 +77,16 @@ export function loadLexSearch(): Promise<LexSearchTuple[]> {
     lexPromise = fetch('/data/lex-search.json').then((r) => {
       if (!r.ok) throw new Error('Không tải được lex-search.json');
       return r.json();
+    }).catch(error => {
+      lexPromise = null;
+      throw error;
     });
   }
   return lexPromise;
 }
 
 export function getCachedKanjiDetail(char: string): KanjiDetail | null {
-  const data = chunkCache.get(chunkBucket(char));
-  return data?.[char] ?? gridDetails.get(char) ?? null;
+  return details.get(char) ?? null;
 }
 
 export async function loadKanjiDetail(char: string): Promise<KanjiDetail | null> {
@@ -104,26 +98,22 @@ export async function loadKanjiDetail(char: string): Promise<KanjiDetail | null>
     const fromGrid = rows?.[char] ?? getCachedKanjiDetail(char);
     if (fromGrid) return fromGrid;
   }
-  const bucket = chunkBucket(char);
-  if (chunkCache.has(bucket)) {
-    return chunkCache.get(bucket)?.[char] ?? null;
-  }
-  let p = chunkPromises.get(bucket);
-  if (!p) {
-    p = fetch(`/data/chunks/${bucket}.json`)
-      .then((r) => {
-        if (!r.ok) throw new Error(`Không tải được chunk ${bucket}`);
-        return r.json();
+  const code = char.codePointAt(0);
+  if (code === undefined || String.fromCodePoint(code) !== char) return null;
+  let request = detailPromises.get(char);
+  if (!request) {
+    request = fetch(`/data/detail/${code.toString(16)}.json`)
+      .then(async response => {
+        if (response.status === 404) return null;
+        if (!response.ok) throw new Error('Detail unavailable');
+        const detail: KanjiDetail = await response.json();
+        details.set(char, detail);
+        return detail;
       })
-      .then((json: Record<string, KanjiDetail>) => {
-        chunkCache.set(bucket, json);
-        return json;
-      })
-      .finally(() => chunkPromises.delete(bucket));
-    chunkPromises.set(bucket, p);
+      .finally(() => detailPromises.delete(char));
+    detailPromises.set(char, request);
   }
-  const map = await p;
-  return map[char] ?? null;
+  return request;
 }
 
 export type TrackEventType = 'page_view' | 'kanji_open' | 'search' | 'search_miss';
