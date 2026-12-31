@@ -117,7 +117,9 @@
   let settingsBtnEl: HTMLButtonElement | undefined = $state();
   let deckEl: HTMLDivElement | undefined = $state();
   let winEl: HTMLDivElement | undefined = $state();
-  let gridEl: HTMLDivElement | undefined = $state();
+  let preparedPages = $state.raw<number[]>([]);
+  let outgoingPage = $state<number | null>(null);
+  let turnId = 0;
   let seamEl: HTMLDivElement | undefined = $state();
   let navEl: HTMLElement | undefined = $state();
   let trackEl: HTMLDivElement | undefined = $state();
@@ -134,7 +136,6 @@
   const introAnimations = new Set<Animation>();
   let coupledMotion: Animation[] = [];
   let pageAnimations: Animation[] = [];
-  let outgoingEl: HTMLElement | null = null;
   let sheenEl: HTMLDivElement | undefined = $state();
   let sheenMedia: MediaQueryList | undefined;
   let sheenRaf = 0;
@@ -174,6 +175,7 @@
     reveal([...document.querySelectorAll('.app-header > *')], -8, 320, 0, 40);
     reveal([...deckEl.querySelectorAll('.deck-head > *')], 6, 280, 40, 35);
     if (winEl) reveal([winEl], 10, 340, 60, 0);
+    const gridEl = winEl?.querySelector('.grid');
     if (gridEl) {
       const tiles = [...gridEl.querySelectorAll('.tile')];
       const stagger = gsap.utils.distribute({ amount: 180, grid: [3, 14], from: 'start' });
@@ -273,15 +275,11 @@
   }
 
   function cancelPageTurn() {
-    const hadWork = pageAnimations.length > 0 || Boolean(outgoingEl) || pageTurning;
+    turnId++;
     for (const animation of pageAnimations) animation.cancel();
     pageAnimations = [];
     pageTurning = false;
-    if (outgoingEl) {
-      outgoingEl.remove();
-      outgoingEl = null;
-    }
-    if (hadWork) winEl?.querySelectorAll('.outgoing').forEach((el) => el.remove());
+    outgoingPage = null;
     if (seamEl) {
       seamEl.style.opacity = '0';
       seamEl.style.transform = '';
@@ -290,10 +288,6 @@
     if (needleEl) {
       needleEl.style.opacity = '0';
       needleEl.style.transform = '';
-    }
-    if (gridEl) {
-      gridEl.style.transform = '';
-      gridEl.style.opacity = '';
     }
     if (pageNumSpanEl) {
       pageNumSpanEl.style.transform = '';
@@ -468,7 +462,8 @@
     if (next === page || !totalMatches) return;
 
     const dir = Math.sign(next - page);
-    if (prefersReducedMotion() || !winEl || !gridEl) {
+    const current = winEl?.querySelector<HTMLElement>('.grid');
+    if (prefersReducedMotion() || !winEl || !current) {
       cancelPageTurn();
       page = next;
       return;
@@ -476,24 +471,17 @@
 
     // Read all geometry before mutating state or cancelling active animations.
     const wasGliding = Boolean(trackEl?.classList.contains('gliding'));
-    const liveGridX = pageAnimations.length ? liveTransformX(gridEl) : 0;
+    const liveGridX = pageAnimations.length ? liveTransformX(current) : 0;
+    const returning = next === outgoingPage ? winEl.querySelector<HTMLElement>('.outgoing') : null;
+    const returnX = returning ? liveTransformX(returning) : null;
+    const returnOpacity = returning ? Number(getComputedStyle(returning).opacity) : 1;
+    const seamX = returning && seamEl ? liveTransformX(seamEl) : null;
+    const seamOpacity = returning && seamEl ? Number(getComputedStyle(seamEl).opacity) : 0;
     const oldNeedleX = wasGliding && needleEl ? liveTransformX(needleEl) : segmentCenterX(page);
     const newNeedleX = segmentCenterX(next);
     const winW = winEl.clientWidth || 1000;
-    const cs = getComputedStyle(gridEl);
-    const clone = gridEl.cloneNode(true) as HTMLElement;
-    clone.className = 'outgoing';
-    clone.inert = true;
-    clone.setAttribute('aria-hidden', 'true');
-    clone.style.left = `${gridEl.offsetLeft}px`;
-    clone.style.top = `${gridEl.offsetTop}px`;
-    clone.style.width = `${gridEl.offsetWidth}px`;
-    clone.style.height = `${gridEl.offsetHeight}px`;
-    clone.style.gridTemplateColumns = cs.gridTemplateColumns;
-    clone.style.gridTemplateRows = cs.gridTemplateRows;
-    clone.style.rowGap = cs.rowGap;
-
     cancelPageTurn();
+    const id = turnId;
 
     const shouldGlideNeedle = Boolean(
       trackEl && needleEl && oldNeedleX > 0 && newNeedleX > 0 && (wasGliding || Math.abs(newNeedleX - oldNeedleX) > 0.5),
@@ -506,33 +494,33 @@
     }
 
     pageTurning = true;
+    outgoingPage = page;
     page = next;
     await tick();
 
-    if (!gridEl || !winEl) {
-      clone.remove();
+    if (id !== turnId) return;
+    const incoming = winEl?.querySelector<HTMLElement>('.grid');
+    if (!incoming || !current.isConnected) {
       cancelPageTurn();
       return;
     }
 
     const gap = 28;
     const slideDist = winW + gap;
-    outgoingEl = clone;
-    gridEl.after(clone);
-
+    const startX = returnX ?? dir * slideDist;
     const anims: Animation[] = [
-      clone.animate([
+      current.animate([
         { transform: `translate3d(${liveGridX}px,0,0)`, opacity: 1 },
         { transform: `translate3d(${-dir * slideDist}px,0,0)`, opacity: 0.45 },
       ], { duration: PAGE_TURN_MS, easing: MOTION_EASE, fill: 'both' }),
-      gridEl.animate([
-        { transform: `translate3d(${dir * slideDist}px,0,0)` },
-        { transform: 'translate3d(0,0,0)' },
+      incoming.animate([
+        { transform: `translate3d(${startX}px,0,0)`, opacity: returnOpacity },
+        { transform: 'translate3d(0,0,0)', opacity: 1 },
       ], { duration: PAGE_TURN_MS, easing: MOTION_EASE, fill: 'both' }),
     ];
 
     if (seamEl) {
-      const seamStart = dir > 0 ? winW + gap / 2 : -gap / 2;
+      const seamStart = seamX ?? (dir > 0 ? winW + gap / 2 : -gap / 2);
       const seamEnd = dir > 0 ? -gap / 2 : winW + gap / 2;
       anims.push(
         seamEl.animate([
@@ -540,7 +528,7 @@
           { transform: `translate3d(${seamEnd}px,0,0)` },
         ], { duration: PAGE_TURN_MS, easing: MOTION_EASE, fill: 'both' }),
         seamEl.animate([
-          { opacity: 0, offset: 0 },
+          { opacity: seamOpacity, offset: 0 },
           { opacity: 0.95, offset: 0.2 },
           { opacity: 0.95, offset: 0.8 },
           { opacity: 0, offset: 1 },
@@ -709,6 +697,37 @@
   const totalMatches = $derived(searchResult.chars.length);
   const totalPages = $derived(Math.max(1, Math.ceil(totalMatches / PAGE_SIZE)));
   const visibleChars = $derived(searchResult.chars.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE));
+  // Keep page identity stable across turns. The outgoing grid stays mounted
+  // until its animation finishes, including jumps via the scrubber.
+  const gridPages = $derived.by(() => {
+    const pages = new Set([page]);
+    if (outgoingPage !== null) pages.add(outgoingPage);
+    // Keep the third grid on a return to the first or last page, so
+    // alternating between the same two pages never rebuilds their neighbor.
+    if (preparedPages.includes(page)) {
+      for (const n of preparedPages) {
+        if (n < totalPages && pages.size < 3) pages.add(n);
+      }
+    }
+    return [...pages].sort((a, b) => a - b);
+  });
+
+  $effect(() => {
+    const n = page;
+    const count = totalPages;
+    if (pageTurning || browsingMeaning || selectedChar || count < 2 || prefersReducedMotion()) return;
+    const prepare = () => {
+      const neighbors = [n - 1, n, n + 1].filter(i => i >= 0 && i < count);
+      if (!neighbors.every(i => preparedPages.includes(i))) preparedPages = neighbors;
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(prepare);
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = window.setTimeout(prepare, PAGE_TURN_MS);
+    return () => window.clearTimeout(timer);
+  });
+
   const selectedKanji = $derived(selectedChar ? byChar.get(selectedChar) ?? null : null);
 
   // Keep the full card footprint. Only the tracks inside it adapt to the result count.
@@ -1706,31 +1725,39 @@
             onpointerleave={resetSheen}
           >
             <div class="window-sheen" aria-hidden="true" bind:this={sheenEl}></div>
-            <div bind:this={gridEl} class="grid">
-              {#each visibleChars as d, i (i)}
-                <a
-                  href={kanjiHref(d.k)}
-                  class="tile"
-                  class:on={selectedChar === d.k}
-                  aria-current={selectedChar === d.k ? 'true' : undefined}
-                  aria-label={[d.k, readingLabel(d), d.vi[0] || d.en[0], `N${d.l}`, d.w ? `WK ${d.w}` : '', gradeLabel(d.g)].filter(Boolean).join(' · ')}
-                  title={[d.k, readingLabel(d), d.vi[0] || d.en[0], `N${d.l}`, d.w ? `WK ${d.w}` : '', gradeLabel(d.g)].filter(Boolean).join(' · ')}
-                  style={`--c:${JLPT_COLORS[d.l]};--p:${d.r ? Math.max(0.25, 1 - d.r / 2550) : 0.35}`}
-                  onpointerenter={(event) => warmDetail(event, d.k)}
-                  onpointerdown={() => prefetchDetail(d.k)}
-                  onfocus={() => prefetchDetail(d.k)}
-                  onpointerleave={cancelWarmup}
-                  onclick={(event) => {
-                    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
-                    event.preventDefault();
-                    openKanji(d.k);
-                  }}
-                >
-                  <b lang="ja">{d.k}</b>
-                  <span>{readingLabel(d)}</span>
-                </a>
-              {/each}
-            </div>
+            {#each gridPages as n (n)}
+              <div
+                class:grid={n === page}
+                class:buffer={n !== page}
+                class:outgoing={n === outgoingPage}
+                inert={n !== page}
+                aria-hidden={n !== page ? 'true' : undefined}
+              >
+                {#each searchResult.chars.slice(n * PAGE_SIZE, (n + 1) * PAGE_SIZE) as d, i (i)}
+                  <a
+                    href={kanjiHref(d.k)}
+                    class="tile"
+                    class:on={selectedChar === d.k}
+                    aria-current={selectedChar === d.k ? 'true' : undefined}
+                    aria-label={[d.k, readingLabel(d), d.vi[0] || d.en[0], `N${d.l}`, d.w ? `WK ${d.w}` : '', gradeLabel(d.g)].filter(Boolean).join(' · ')}
+                    title={[d.k, readingLabel(d), d.vi[0] || d.en[0], `N${d.l}`, d.w ? `WK ${d.w}` : '', gradeLabel(d.g)].filter(Boolean).join(' · ')}
+                    style={`--c:${JLPT_COLORS[d.l]};--p:${d.r ? Math.max(0.25, 1 - d.r / 2550) : 0.35}`}
+                    onpointerenter={(event) => warmDetail(event, d.k)}
+                    onpointerdown={() => prefetchDetail(d.k)}
+                    onfocus={() => prefetchDetail(d.k)}
+                    onpointerleave={cancelWarmup}
+                    onclick={(event) => {
+                      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                      event.preventDefault();
+                      openKanji(d.k);
+                    }}
+                  >
+                    <b lang="ja">{d.k}</b>
+                    <span>{readingLabel(d)}</span>
+                  </a>
+                {/each}
+              </div>
+            {/each}
             <div bind:this={seamEl} class="carousel-seam" aria-hidden="true"></div>
           </div>
 

@@ -964,7 +964,7 @@ body.theme-horizon .window {
 }
 
 .window > .grid,
-.window > .outgoing {
+.window > .buffer {
   display: grid;
   grid-template-columns: repeat(var(--columns, 14), var(--cell));
   width: max-content;
@@ -985,15 +985,18 @@ body.theme-horizon .window {
   will-change: transform;
 }
 
-.window > .outgoing {
+.window > .buffer {
   position: absolute;
+  top: var(--vertical);
+  left: var(--inset);
+  opacity: 0;
   pointer-events: none;
   z-index: 2;
   will-change: transform, opacity;
 }
 
 .window.paged .grid,
-.window.paged .outgoing {
+.window.paged .buffer {
   grid-template-rows: repeat(3, var(--tile-h));
 }
 
@@ -3416,11 +3419,14 @@ body.admin-page a:focus-visible {
   .window.paged .grid,
   .window .grid,
   .window:not(.paged) .grid,
-  .window.paged .outgoing {
+  .window.paged .buffer {
     width: 100%;
     min-width: 0;
     grid-template-columns: repeat(6, minmax(0, 1fr));
     grid-template-rows: auto;
+  }
+  .window.paged > .buffer {
+    width: calc(100% - 2 * var(--inset));
   }
   .tile,
   .window:not(.paged) .tile {
