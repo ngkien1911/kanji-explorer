@@ -54,6 +54,7 @@
   import HorizonBackground from './HorizonBackground.svelte';
   import KanjiDrawer from './KanjiDrawer.svelte';
   import FeedbackModal from './FeedbackModal.svelte';
+  import { learnProgress } from '@/lib/learn/progress.svelte';
 
   const MOTION_KEY = 'ke_web_horizon_motion';
   const JLPT_BG_KEY = 'ke_web_horizon_jlpt';
@@ -346,6 +347,7 @@
     let start: { x: number; y: number; id: number } | null = null;
     let blockClick = false;
     function begin(e: PointerEvent) {
+      if (e.target instanceof Element && e.target.closest('[data-no-swipe]')) return;
       if (e.pointerType === 'mouse' || !e.isPrimary) return;
       // Touch browsers can delay :active until release. Start feedback on contact.
       const tile = e.target instanceof Element ? e.target.closest('.tile') : null;
@@ -419,6 +421,7 @@
       if (zoomPage !== null || Math.abs(e.clientX - origin) > 4) zoomPage = candidate;
     }
     function begin(e: PointerEvent) {
+      if (e.target instanceof Element && e.target.closest('[data-no-swipe]')) return;
       if (e.pointerType === 'mouse' || !e.isPrimary) return;
       id = e.pointerId;
       origin = e.clientX;
@@ -1210,6 +1213,7 @@
   }
 
   onMount(() => {
+    learnProgress.init();
     sheenMedia = window.matchMedia?.('(hover: none), (pointer: coarse), (prefers-reduced-motion: reduce)');
     try {
       shortcuts = localStorage.getItem('ke-shortcuts') !== '0';
@@ -1382,6 +1386,7 @@
       cancelCoupledMotion();
       clearPreviewSeg();
       resetSheen();
+      learnProgress.destroy();
     };
   });
 </script>
@@ -1470,6 +1475,20 @@
   </div>
 
   <div class="header-actions">
+    <a href="/hoc" class="hdr-btn study-entry" aria-label={learnProgress.dueCount > 0 ? `Học Kanji (${learnProgress.dueCount} chữ đến hạn)` : 'Học Kanji'}>
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+        <path d="M8 7h8M8 11h6" />
+      </svg>
+      <span>Học</span>
+      <span
+        class="study-due"
+        data-empty={learnProgress.dueCount === 0 ? '' : undefined}
+        aria-hidden="true"
+      >
+        {learnProgress.dueCount > 0 ? learnProgress.dueCount : ''}
+      </span>
+    </a>
     <button type="button" class="hdr-btn icon-only" aria-label="Góp ý website" title="Góp ý website"
       onclick={() => { activeMenu = null; feedbackTarget = null; feedbackOpen = true; }}>
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
@@ -1537,6 +1556,10 @@
       <label class="setting-row">
         <span>Âm Hán Việt</span>
         <span class="toggle"><input type="checkbox" bind:checked={showHanViet} /><i></i></span>
+      </label>
+      <label class="setting-row">
+        <span>Chấm trạng thái học</span>
+        <span class="toggle"><input type="checkbox" checked={learnProgress.showDots} onchange={(e) => learnProgress.setShowDots(e.currentTarget.checked)} /><i></i></span>
       </label>
 
       <div class="menu-section-title">Hiệu ứng nền</div>
@@ -1734,6 +1757,7 @@
                 aria-hidden={n !== page ? 'true' : undefined}
               >
                 {#each searchResult.chars.slice(n * PAGE_SIZE, (n + 1) * PAGE_SIZE) as d, i (i)}
+                  {@const studyStatus = learnProgress.showDots ? learnProgress.getStatus(d.k) : 'unseen'}
                   <a
                     href={kanjiHref(d.k)}
                     class="tile"
@@ -1752,6 +1776,9 @@
                       openKanji(d.k);
                     }}
                   >
+                    {#if studyStatus !== 'unseen'}
+                      <i class="study-dot" data-status={studyStatus} aria-hidden="true"></i>
+                    {/if}
                     <b lang="ja">{d.k}</b>
                     <span>{readingLabel(d)}</span>
                   </a>

@@ -26,6 +26,7 @@ export function pullToDismiss(sheet: HTMLElement, close: () => void) {
 
   function begin(e: TouchEvent) {
     if (e.touches.length !== 1) return cancel();
+    if (e.target instanceof Element && e.target.closest('[data-no-pull]')) return;
     if (!mobile.matches || sheet.scrollTop > 0 || sheet.matches('.opening,.closing')) return;
     for (const animation of returning) animation.cancel();
     backdrop = sheet.parentElement?.querySelector<HTMLElement>('.sheet-backdrop') ?? null;

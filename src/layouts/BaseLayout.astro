@@ -45,12 +45,17 @@ const ldBlocks = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
       (function () {
         var allowJlpt = true;
         var allowMotion = true;
+        var learnDue = '';
         try {
           allowJlpt = localStorage.getItem('ke_web_horizon_jlpt') !== '0';
           allowMotion = localStorage.getItem('ke_web_horizon_motion') !== '0';
+          learnDue = localStorage.getItem('ke_learn_due') || '';
         } catch (e) {}
 
         var root = document.documentElement;
+        if (/^\d+$/.test(learnDue)) {
+          root.dataset.learnDue = learnDue;
+        }
         if (!allowJlpt) {
           root.dataset.transitionLevel = '0';
         } else if (location.pathname === '/' && !root.dataset.transitionLevel) {

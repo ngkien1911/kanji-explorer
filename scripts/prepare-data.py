@@ -313,6 +313,9 @@ def main() -> None:
     print(f"src/data/ssg.json    : {ssg_raw/1024:.1f} KB raw | {ssg_gz/1024:.1f} KB gzip")
     print(f"Total kanji: {len(index_records)} | Total vocab: {len(lex)} | Levels: {level_counts}")
 
+    from importlib import import_module
+    import_module("build-learn-data").build_learn_data()
+
 
 if __name__ == "__main__":
     main()

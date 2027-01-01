@@ -1,0 +1,15 @@
+---
+import '@/styles/learn.css';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import LearnApp from '@/components/learn/LearnApp.svelte';
+---
+
+<BaseLayout
+  title="Học Kanji · NikaGlow"
+  description="Ôn tập Kanji theo ngữ cảnh từ vựng, họ âm On, phân biệt chữ dễ nhầm và đọc hiểu thích ứng trên NikaGlow."
+  canonicalPath="/hoc"
+  bodyClass="app-page learn-page theme-horizon"
+  jlptLevel={0}
+>
+  <LearnApp client:load />
+</BaseLayout>
